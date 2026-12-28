@@ -939,7 +939,7 @@ export class PhotorealPyroEngine {
         const initPos = digitCenter.clone().addScaledVector(dir, 0.14 + Math.random() * 0.14);
         const vel = dir.clone().multiplyScalar(3.4 + Math.random() * 0.9);
 
-        // Hold RAZOR-SHARP right through the 27.14s-28.4s Shaku-dama climax, then peel away in an organic wind-swept wave!
+        // Hold RAZOR-SHARP right through the 61.85s-63.1s Shaku-dama climax, then peel away in an organic wind-swept wave!
         const heightBias = THREE.MathUtils.clamp((nd.y + 20) / 40, 0, 1);
         const waveSkew = Math.sin(nd.x * 0.13 + nd.y * 0.09) * 0.06;
         const releaseLife = THREE.MathUtils.clamp(0.40 + (1 - heightBias) * 0.05 + waveSkew + Math.random() * 0.19, 0.24, 0.64);
@@ -1356,6 +1356,43 @@ export class PhotorealPyroEngine {
     }
   }
 
+  // Instantly clear every active visual effect (used when entering the blank 逍遥 timeline).
+  clear() {
+    this.rockets.length = 0;
+    this.subBursts.length = 0;
+    this.ashReignites.length = 0;
+
+    this.activeRays = 0;
+    this.rayOverwriteCursor = 0;
+    for (let i = 0; i < this.maxRays; i++) this.rays[i].active = false;
+
+    this.activeSparks = 0;
+    this.sparkOverwriteCursor = 0;
+    this._sparkStaticMin = 0;
+    this._sparkStaticMax = -1;
+
+    this.activeWand = 0;
+    this.wandCursor = 0;
+
+    this.ribbonMesh.geometry.setDrawRange(0, 0);
+    this.sparkPoints.geometry.setDrawRange(0, 0);
+    this.wandPoints.geometry.setDrawRange(0, 0);
+
+    for (let i = 0; i < this.smokePool.length; i++) {
+      const s = this.smokePool[i];
+      s.active = false;
+      s.sprite.visible = false;
+    }
+    for (let i = 0; i < this.flashPool.length; i++) {
+      const f = this.flashPool[i];
+      f.active = false;
+      f.sprite.visible = false;
+    }
+
+    this.lastFlashEnergy = 0;
+    this.bokehBoost = 0;
+  }
+
   onResize(dprOverride = null) {
     this.ribbonMat.uniforms.uAspect.value = window.innerWidth / window.innerHeight;
     this.sparkMat.uniforms.uPixelRatio.value = dprOverride !== null ? dprOverride : Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.25 : 1.5);
@@ -1374,7 +1411,7 @@ export class PhotorealPyroEngine {
     const dt = particleDt;
     const dt60 = dt * 60;
 
-    // 1. Rising rockets (strictly 1.0x musical clock `rocketDt`)
+    // 1. Rising rockets (strictly 1.0x show clock `rocketDt`)
     for (let i = this.rockets.length - 1; i >= 0; i--) {
       const rk = this.rockets[i];
       rk.t += rocketDt;
@@ -1432,8 +1469,8 @@ export class PhotorealPyroEngine {
       }
     }
 
-    // 2B. BEAT-SYNCED 3-WAVE 「時差千輪菊」 ASH RE-IGNITION OCEAN:
-    // Each drifting ember from the dying round mother sphere ignites dead-on Beats #56/#57/#58 (`27.14/27.62/28.10s`)
+    // 2B. TIMED 3-WAVE 「時差千輪菊」 ASH RE-IGNITION OCEAN:
+    // Each drifting ember from the dying round mother sphere ignites at 61.85/62.33/62.81s
     // into ~156 REAL miniature bursting golden chrysanthemums + ~4,800 glowing ash-bed sparkles!
     if (this.ashReignites.length > 0) {
       const goldenRatio = (1 + Math.sqrt(5)) / 2;
@@ -1449,7 +1486,7 @@ export class PhotorealPyroEngine {
         sh.age += rocketDt;
         const dr = Math.pow(sh.drag, rdt60);
 
-        // Beat-synced audio & warm firelight pulses on Waves 1, 2, 3 (`27.14s`, `27.62s`, `28.10s`)!
+        // Timed audio & warm firelight pulses on Waves 1, 2, 3 (`61.85s`, `62.33s`, `62.81s`)!
         if (!sh.waveAudioFired[0] && sh.age >= 1.40) {
           sh.waveAudioFired[0] = true;
           this._registerAmbientFlash(sh.center, cChampGold, 0.92);

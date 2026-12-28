@@ -1,32 +1,56 @@
 import * as THREE from 'three';
 import { WATER_Y } from './skyHorizon.js';
 
-// CINEMA-DIRECTED MULTI-ANGLE CONTINUOUS 30.025s FPV DRONE FLIGHT (HANDS-OFF MASTERPIECE!)
-// Even with ZERO mouse or hand-gesture input, the drone executes 4 distinct, seamless FPV camera movements
-// inspired by real championship FPV fireworks cinematography (ZERO hard cuts!):
-//   1) `0.0s -> 3.4s`: Low-Water Skyward Launch Climb (贴水低空 -> 仰角拉升看焰尾冲天!)
-//   2) `3.4s -> 7.0s`: Wide Sideways Harbor Crab-Orbit (侧飞横移环绕海湾与跨海大桥!)
-//   3) `7.0s -> 10.8s`: Thrilling Dive-Swoop & Silky Shoulder Look-Back (俯冲掠过 + 丝滑回眸扫视!)
-//   4) `10.8s -> 15.7s`: High Panoramic Harbor Overlook -> Weightless Vocal Slow-Mo Float (高空俯瞰全湾 -> 慢放悬停!)
-//   5) `24.29s -> 30.025s`: Bold Heiti `2027` Climax framed by 6 rich, music-synced waves of flanking & skyline fireworks
+// CINEMA-DIRECTED MULTI-ANGLE FPV CRUISE — 65s TIMELINE (retimed from the original 30s show)
+// The original hand-authored camera route and firework set are stretched/retimed across a 65s cruise:
+//   1) `0.00s -> 8.27s`: Low-Water Skyward Launch Climb (贴水低空 -> 仰角拉升看焰尾冲天!)
+//   2) `8.27s -> 17.03s`: Wide Sideways Harbor Crab-Orbit (侧飞横移环绕海湾与跨海大桥!)
+//   3) `17.03s -> 26.28s`: Thrilling Dive-Swoop & Silky Shoulder Look-Back (俯冲掠过 + 丝滑回眸扫视!)
+//   4) `26.28s -> 38.20s`: High Panoramic Harbor Overlook -> Weightless Vocal Slow-Mo Float (高空俯瞰全湾 -> 慢放悬停!)
+//   5) `38.20s -> 59.00s`: Starry Sky Cruise (the photo montage segment is temporarily disabled)
+//   6) `59.00s -> 65.00s`: Bold Heiti `2027` Climax framed by layered flanking & skyline fireworks
 //      (celebratory & abundant, NEVER blocking `2027`!) fading gracefully into warm falling embers!
+//      In the last ~2.5s the camera eases from the 2027 display back to the opening
+//      pose, so wrapping to 0s continues the same move instead of hard-cutting.
 //
-// EVERY mid-bay & far-horizon firework is placed directly relative to `getChoreographedPoseAt(beatT)`
+// Four fly-through crown fireworks have nominal anchors at 13.00s, 24.00s, 37.00s
+// and 49.00s. At runtime main.js snaps each one to a nearby strong beat of the
+// current BGM via `setFlythroughBeatResolver` (see js/beatSync.js); their nominal
+// times remain the launch anchors for the 65s timeline.
+// `2027` firework ascent launches at 59.00s.
+//
+// EVERY mid-bay & far-horizon firework is placed directly relative to the camera pose at its cue time
 // so across ALL camera angles (skyward, sideways crab, shoulder look-back, high overlook) every bloom sits
 // 100% WHOLE, BALANCED, AND THOUGHTFULLY COMPOSED INSIDE THE VIEWPORT!
 
-export const LOOP_DURATION = 30.025;
-export const VOCAL_SLOWMO_START = 14.28;
-export const VOCAL_SLOWMO_END = 15.66;
+export const LOOP_DURATION = 65.0;
+export const FINALE_START = 59.0;
+export const VOCAL_SLOWMO_START = 34.74;
+export const VOCAL_SLOWMO_END = 38.1;
+// The last stretch of the finale eases the camera from the 2027 display back to
+// the opening pose, so the 65s loop wrap is a continuous move instead of a cut.
+const LOOP_RETURN_START = FINALE_START + 3.5;
+
+// Original choreography timing (legacy seconds) mapped onto the new 65s timeline:
+// pre-finale 0–24.25s -> 0–59.0s; finale 24.25–30.025s -> 59.0–65.0s.
+const LEGACY_LOOP_DURATION = 30.025;
+const LEGACY_FINALE_START = 24.25;
+const LEGACY_FINALE_SPAN = LEGACY_LOOP_DURATION - LEGACY_FINALE_START;
+
+function mapLegacyTimelineTime(tSec) {
+  const t = ((tSec % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
+  if (t < FINALE_START) return (t / FINALE_START) * LEGACY_FINALE_START;
+  return LEGACY_FINALE_START + ((t - FINALE_START) / (LOOP_DURATION - FINALE_START)) * LEGACY_FINALE_SPAN;
+}
 
 const FPV_WAYPOINTS = [
   new THREE.Vector3(0, -18, 205),     // 0.00 Low dramatic skim right above the dark mirror bay water!
   new THREE.Vector3(82, 30, 128),     // 0.11 Sweeping climb banking around the harbor
   new THREE.Vector3(128, 24, 14),     // 0.22 Wide sideways crab-orbit across the bay & bridge
-  new THREE.Vector3(76, -4, -108),    // 0.33 Exhilarating low dive past the 8.06s golden crown!
+  new THREE.Vector3(76, -4, -108),    // 0.33 Exhilarating low dive past the golden crown!
   new THREE.Vector3(-26, 36, -156),   // 0.44 Climbing sweep with silky shoulder look-back!
   new THREE.Vector3(-118, 66, -86),   // 0.55 High panoramic bird's-eye overlook across the entire glowing harbor!
-  new THREE.Vector3(-114, 46, 36),    // 0.68 Starry sky cruise during exact-beat Photo Montage (`15.71s-24.29s`)
+  new THREE.Vector3(-114, 46, 36),    // 0.68 Starry sky cruise (former photo montage window, now photo-free)
   new THREE.Vector3(-46, 34, 142),    // 0.80 Sweeping smoothly back toward open harbor & bridge
   new THREE.Vector3(0, 28, 186),      // 0.90 Poised level glide watching 4 beams -> GIANT BOLD HEITI `2027`!
 ];
@@ -36,122 +60,73 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
+function smootherstep(x) {
+  const t = THREE.MathUtils.clamp(x, 0, 1);
+  return t * t * t * (t * (t * 6 - 15) + 10);
+}
+
 // Smooth bell envelope: 0 outside [a, d], ramps up a->b, holds 1 b->c, ramps down c->d
 function bell(t, a, b, c, d) {
   return smoothstep(a, b, t) * (1 - smoothstep(c, d, t));
 }
 
-// CAMERA-RELATIVE CHOREOGRAPHED BEAT CUES (`dist`, `lat`, `up` are strictly in the camera's view frame at `beatT`!)
+// CAMERA-RELATIVE CHOREOGRAPHED TIMELINE CUES (`dist`, `lat`, `up` are in the camera view frame at cue time;
+// nominal timings are fixed seconds in the 65s show. The four flyThroughCrown cues are re-timed to a nearby
+// strong BGM beat at launch; all other cues keep their authored times.)
 // Guarantees 100% composed, un-clipped framing across EVERY camera angle change + rich finale celebration around `2027`!
-const BEAT_CUES = [
-  // === ACT 1 (0.0s - 3.4s): LOW-WATER SKYWARD CLIMB — Curated 2-Tone Palette: Imperial Gold + Crimson ===
-  { beatT: 0.44, flight: 0.42, dist: 126, lat: -42, up: 12, type: 'chrysanthemum', pal: 'crimsonGold', scale: 1.30, startShift: -14,
-    far: { dist: 280, lat: 70, up: 30, type: 'kamuroWillow', pal: 'kamuroGold', scale: 1.66 } },
-  { beatT: 0.95, flight: 0.56, allowLow: true, dist: 112, lat: -18, up: -30, type: 'peonyRing', pal: 'kamuroGold', scale: 1.24, startShift: -8 },
-  { beatT: 1.39, flight: 0.72, isDistant: true, dist: 290, lat: -72, up: 30, type: 'peonyRing', pal: 'kamuroGold', scale: 1.68 },
-  { beatT: 2.10, flight: 0.74, dist: 132, lat: 44, up: 10, type: 'strobeWillow', pal: 'kamuroGold', scale: 1.34, heavy: true, punch: 0.72, startShift: 16,
-    twinType: 'chrysanthemum', twinPal: 'crimsonGold', twinLat: -44,
-    far: { dist: 300, lat: 0, up: 38, type: 'chrysanthemum', pal: 'kamuroGold', scale: 1.72 } },
-  { beatT: 2.46, flight: 0.58, allowLow: true, dist: 108, lat: 18, up: -34, type: 'chrysanthemum', pal: 'crimsonGold', scale: 1.26, startShift: 8 },
-  // 2.82s: FPV FLIES RIGHT THROUGH THE HEART OF THIS COLOSSAL GOLDEN WILLOW
-  { beatT: 2.82, flight: 0.78, dist: 88, lat: 0, up: 4, type: 'flyThroughCrown', pal: 'kamuroGold', scale: 1.48, heavy: true, punch: 0.96, startShift: 0,
-    far: { dist: 290, lat: 78, up: 34, type: 'kamuroWillow', pal: 'amberCopper', scale: 1.68 } },
-
-  // === ACT 2 (3.4s - 7.0s): SIDEWAYS HARBOR CRAB-ORBIT — Balanced Left/Right + 2-Tone Harmony (Gold+Cyan -> Gold+Sakura) ===
-  { beatT: 3.56, flight: 0.72, isDistant: true, dist: 300, lat: -72, up: 30, type: 'chrysanthemum', pal: 'sapphireCyan', scale: 1.68 },
-  // 4.25s: 5-SHELL WATERFRONT FAN WAVE viewed broadside from crab-orbit
-  { beatT: 4.25, flight: 0.54, waterfrontWave: true, dist: 152, up: 8, scale: 1.28, heavy: true, punch: 0.94 },
-  // Low under-belly golden willow on LEFT side balancing the broadside sweep!
-  { beatT: 4.78, flight: 0.60, allowLow: true, dist: 120, lat: -28, up: -36, type: 'kamuroWillow', pal: 'kamuroGold', scale: 1.32, startShift: -10 },
-  { beatT: 5.20, flight: 0.74, isDistant: true, dist: 305, lat: 76, up: 32, type: 'chrysanthemum', pal: 'sapphireCyan', scale: 1.70 },
-  // 5.93s: Symmetrical Left Cyan Spiral + Right Amber Willow (wide breathing room, zero pile-up!)
-  { beatT: 5.93, flight: 0.74, dist: 136, lat: -46, up: 12, type: 'spiralGalaxy', pal: 'sapphireCyan', scale: 1.32, heavy: true, punch: 0.78, startShift: -16,
-    twinType: 'kamuroWillow', twinPal: 'amberCopper', twinLat: 46,
-    far: { dist: 300, lat: 0, up: 36, type: 'chrysanthemum', pal: 'kamuroGold', scale: 1.70 } },
-  // Under-belly Sakura ring anchored LEFT so 06.8s stays balanced left-to-right!
-  { beatT: 6.28, flight: 0.58, allowLow: true, dist: 116, lat: -52, up: -38, type: 'peonyRing', pal: 'sakuraRose', scale: 1.28, startShift: -12 },
-  // 6.63s: Restrained 2-Tone Gold + Sakura Heart symmetry (balanced cleanly across Act 2's crab-orbit!)
-  { beatT: 6.63, flight: 0.74, dist: 134, lat: -56, up: 14, type: 'heartBurst', pal: 'sakuraRose', scale: 1.36, heavy: true, punch: 0.84, startShift: -16,
-    twinType: 'peonyRing', twinPal: 'kamuroGold', twinLat: 34,
-    far: { dist: 310, lat: -12, up: 36, type: 'kamuroWillow', pal: 'kamuroGold', scale: 1.70 } },
-
-  // === ACT 3 (7.0s - 10.8s): THRILLING DIVE-SWOOP & LOOK-BACK — Imperial Gold + Diamond White / Crimson ===
-  { beatT: 7.36, flight: 0.72, isDistant: true, dist: 295, lat: -72, up: 30, type: 'kamuroWillow', pal: 'kamuroGold', scale: 1.66 },
-  // 8.06s: FPV DIVES STRAIGHT THROUGH THE CENTER GOLDEN CROWN with symmetrical wings!
-  { beatT: 8.06, flight: 0.78, dist: 90, lat: 0, up: 2, type: 'flyThroughCrown', pal: 'kamuroGold', scale: 1.48, heavy: true, punch: 1.06, startShift: 0,
-    twinType: 'peonyRing', twinPal: 'sapphireCyan', twinLat: -48,
-    thirdType: 'kamuroWillow', thirdPal: 'kamuroGold', thirdLat: 48,
-    far: { dist: 310, lat: 72, up: 34, type: 'chrysanthemum', pal: 'titaniumWhite', scale: 1.72 } },
-  { beatT: 8.55, flight: 0.60, allowLow: true, dist: 124, lat: -24, up: -40, type: 'chrysanthemum', pal: 'kamuroGold', scale: 1.32, startShift: -8 },
-  { beatT: 9.02, flight: 0.74, isDistant: true, dist: 295, lat: -72, up: 32, type: 'chrysanthemum', pal: 'titaniumWhite', scale: 1.68 },
-  { beatT: 9.73, flight: 0.74, dist: 136, lat: 44, up: 12, type: 'chrysanthemum', pal: 'titaniumWhite', scale: 1.36, heavy: true, punch: 0.82, startShift: 14,
-    twinType: 'kamuroWillow', twinPal: 'crimsonGold', twinLat: -44 },
-  // 10.45s: Grand Symmetrical Trio framing the climb-out!
-  { beatT: 10.45, flight: 0.78, dist: 134, lat: 0, up: 10, type: 'chrysanthemum', pal: 'titaniumWhite', scale: 1.44, heavy: true, punch: 1.06, startShift: 0,
-    twinType: 'heartBurst', twinPal: 'sakuraRose', twinLat: -50,
-    thirdType: 'kamuroWillow', thirdPal: 'kamuroGold', thirdLat: 50,
-    far: { dist: 315, lat: -74, up: 36, type: 'kamuroWillow', pal: 'kamuroGold', scale: 1.74 } },
-
-  // === ACT 4 (10.8s - 15.7s): HIGH PANORAMIC HARBOR OVERLOOK -> VOCAL SLOW-MO — Gold + Ice Cyan ===
-  { beatT: 11.15, flight: 0.64, allowLow: true, dist: 132, lat: -22, up: -54, type: 'kamuroWillow', pal: 'kamuroGold', scale: 1.46, startShift: -8 },
-  { beatT: 11.87, flight: 0.76, dist: 138, lat: 46, up: 6, type: 'peonyRing', pal: 'sapphireCyan', scale: 1.38, heavy: true, punch: 0.90, startShift: 14,
-    twinType: 'strobeWillow', twinPal: 'kamuroGold', twinLat: -46,
-    far: { dist: 305, lat: 0, up: 28, type: 'chrysanthemum', pal: 'sapphireCyan', scale: 1.72 } },
-  { beatT: 12.58, flight: 0.72, dist: 136, lat: -46, up: 6, type: 'kamuroWillow', pal: 'amberCopper', scale: 1.38, heavy: true, punch: 0.86, startShift: -14,
-    twinType: 'heartBurst', twinPal: 'sakuraRose', twinLat: 46 },
-  { beatT: 13.18, flight: 0.64, allowLow: true, dist: 128, lat: 22, up: -50, type: 'peonyRing', pal: 'sapphireCyan', scale: 1.42, startShift: 8 },
-  // 13.78s: Emotional crest leading smoothly into 14.28s-15.66s Vocal Slow-Mo float!
-  { beatT: 13.78, flight: 0.74, dist: 94, lat: 0, up: 3, type: 'kamuroWillow', pal: 'kamuroGold', scale: 1.48, heavy: true, punch: 0.96, startShift: 0,
-    twinType: 'heartBurst', twinPal: 'sakuraRose', twinLat: -46,
-    far: { dist: 300, lat: 72, up: 30, type: 'chrysanthemum', pal: 'kamuroGold', scale: 1.70 } },
-
-  // === PHOTO MONTAGE AMBIENT FLANKING FIREWORKS (15.71s - 24.29s) ===
-  // Continuously blooms bright colorful fireworks left, right, above & below the softly feathered gold-rimmed frame
-  // so photos feel suspended right INSIDE the live New Year's fireworks festival (NO punch shake during montage)!
-  { beatT: 15.71, flight: 0.68, dist: 162, lat: -68, up: 12, type: 'kamuroWillow', pal: 'kamuroGold', scale: 1.56, startShift: -18,
-    twinType: 'heartBurst', twinPal: 'sakuraRose', twinLat: 68 },
-  { beatT: 16.66, flight: 0.68, dist: 170, lat: 74, up: 22, type: 'chrysanthemum', pal: 'crimsonGold', scale: 1.48, startShift: 18,
-    twinType: 'peonyRing', twinPal: 'sapphireCyan', twinLat: -72 },
-  { beatT: 17.62, flight: 0.72, dist: 172, lat: 70, up: 14, type: 'peonyRing', pal: 'sapphireCyan', scale: 1.56, startShift: 18,
-    twinType: 'chrysanthemum', twinPal: 'emeraldGold', twinLat: -70 },
-  { beatT: 18.57, flight: 0.70, dist: 168, lat: -74, up: 20, type: 'kamuroWillow', pal: 'amberCopper', scale: 1.52, startShift: -18,
-    twinType: 'heartBurst', twinPal: 'sakuraRose', twinLat: 74 },
-  { beatT: 19.52, flight: 0.70, dist: 164, lat: -66, up: 16, type: 'strobeWillow', pal: 'kamuroGold', scale: 1.58, startShift: -16,
-    twinType: 'kamuroWillow', twinPal: 'amberCopper', twinLat: 66 },
-  { beatT: 20.48, flight: 0.70, dist: 172, lat: 72, up: 18, type: 'chrysanthemum', pal: 'emeraldGold', scale: 1.52, startShift: 18,
-    twinType: 'spiralGalaxy', twinPal: 'amethystGold', twinLat: -72 },
-  { beatT: 21.43, flight: 0.72, dist: 168, lat: 70, up: 12, type: 'chrysanthemum', pal: 'crimsonGold', scale: 1.56, startShift: 18,
-    twinType: 'spiralGalaxy', twinPal: 'amethystGold', twinLat: -68 },
-  { beatT: 22.38, flight: 0.70, dist: 174, lat: -76, up: 22, type: 'peonyRing', pal: 'sapphireCyan', scale: 1.54, startShift: -18,
-    twinType: 'kamuroWillow', twinPal: 'kamuroGold', twinLat: 76 },
-  { beatT: 22.86, flight: 0.72, dist: 178, lat: -72, up: 16, type: 'kamuroWillow', pal: 'kamuroGold', scale: 1.60, startShift: -18,
-    twinType: 'chrysanthemum', twinPal: 'titaniumWhite', twinLat: 72 },
-
-  // === ACT 5 (24.29s - 30.025s): BOLD HEITI `2027` + FULL-SCREEN JAPANESE SHAKU-DAMA (假消散 -> 满屏金雨二次点亮整个天空!) ===
-  // Beat #50 (24.29s): 4 blazing curved golden-white beams climb from the bay waterline -> Beat #52 (`25.24s`) BOLD `2027`!
-  { beatT: 25.20, flight: 0.91, launch4Beams2027: true },
-  { beatT: 25.24, flight: 0.0, beat2027PunchOnly: true, heavy: true, punch: 1.15 },
-
-  // 25.60s: COLOSSAL Stage-1 Shaku-dama (`dist = 185u, scale = 1.78`) expands slowly & dims (`26.6–27.08s`),
-  // THEN ON BEAT #56 (`27.14s` HUGE KICK!), 96 (mobile 56) HUGE FULL-SCREEN JITTERED CLUSTERS + 12,500 CRACKLE CLOUD
-  // ERUPT SIMULTANEOUSLY EDGE-TO-EDGE IN BREATHTAKING ROMANTIC LIQUID GOLD (ZERO visible grid, ZERO whiteout over `2027`!)
-  // 25.60s: Stage-1 Shaku-dama (`dist = 184, scale = 1.48`) cleanly BEHIND `2027` (`dist = 118`),
-  // gathering ALL secondary golden rain tightly INSIDE both portrait phone & 16:9/4K viewports!
-  { beatT: 25.60, flight: 0.72, finaleShaku: true, dist: 184, lat: 0, up: 6, scale: 1.48 },
-  { beatT: 27.14, flight: 0.0, beat2027PunchOnly: true, heavy: true, punch: 1.15 },
+const TIMELINE_CUES = [
+  {at: 1.07,flight: 0.42,dist: 126,lat: -42,up: 12,type: 'chrysanthemum',pal: 'crimsonGold',scale: 1.3,startShift: -14,far: {dist: 280,lat: 70,up: 30,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.66}},
+  {at: 2.31,flight: 0.56,allowLow: true,dist: 112,lat: -18,up: -30,type: 'peonyRing',pal: 'kamuroGold',scale: 1.24,startShift: -8},
+  {at: 3.38,flight: 0.72,isDistant: true,dist: 290,lat: -72,up: 30,type: 'peonyRing',pal: 'kamuroGold',scale: 1.68},
+  {at: 5.11,flight: 0.74,dist: 132,lat: 44,up: 10,type: 'strobeWillow',pal: 'kamuroGold',scale: 1.34,heavy: true,punch: 0.72,startShift: 16,twinType: 'chrysanthemum',twinPal: 'crimsonGold',twinLat: -44,far: {dist: 300,lat: 0,up: 38,type: 'chrysanthemum',pal: 'kamuroGold',scale: 1.72}},
+  {at: 5.99,flight: 0.58,allowLow: true,dist: 108,lat: 18,up: -34,type: 'chrysanthemum',pal: 'crimsonGold',scale: 1.26,startShift: 8},
+  {at: 8.66,flight: 0.72,isDistant: true,dist: 300,lat: -72,up: 30,type: 'chrysanthemum',pal: 'sapphireCyan',scale: 1.68},
+  {at: 10.34,flight: 0.54,waterfrontWave: true,dist: 152,up: 8,scale: 1.28,heavy: true,punch: 0.94},
+  {at: 11.63,flight: 0.6,allowLow: true,dist: 120,lat: -28,up: -36,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.32,startShift: -10},
+  {at: 12.65,flight: 0.74,isDistant: true,dist: 305,lat: 76,up: 32,type: 'chrysanthemum',pal: 'sapphireCyan',scale: 1.7},
+  {at: 13,flight: 0.78,dist: 88,lat: 0,up: 4,type: 'flyThroughCrown',pal: 'kamuroGold',scale: 1.48,heavy: true,punch: 0.96,startShift: 0,far: {dist: 290,lat: 78,up: 34,type: 'kamuroWillow',pal: 'amberCopper',scale: 1.68}},
+  {at: 14.43,flight: 0.74,dist: 136,lat: -46,up: 12,type: 'spiralGalaxy',pal: 'sapphireCyan',scale: 1.32,heavy: true,punch: 0.78,startShift: -16,twinType: 'kamuroWillow',twinPal: 'amberCopper',twinLat: 46,far: {dist: 300,lat: 0,up: 36,type: 'chrysanthemum',pal: 'kamuroGold',scale: 1.7}},
+  {at: 15.28,flight: 0.58,allowLow: true,dist: 116,lat: -52,up: -38,type: 'peonyRing',pal: 'sakuraRose',scale: 1.28,startShift: -12},
+  {at: 16.13,flight: 0.74,dist: 134,lat: -56,up: 14,type: 'heartBurst',pal: 'sakuraRose',scale: 1.36,heavy: true,punch: 0.84,startShift: -16,twinType: 'peonyRing',twinPal: 'kamuroGold',twinLat: 34,far: {dist: 310,lat: -12,up: 36,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.7}},
+  {at: 17.91,flight: 0.72,isDistant: true,dist: 295,lat: -72,up: 30,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.66},
+  {at: 20.8,flight: 0.6,allowLow: true,dist: 124,lat: -24,up: -40,type: 'chrysanthemum',pal: 'kamuroGold',scale: 1.32,startShift: -8},
+  {at: 21.95,flight: 0.74,isDistant: true,dist: 295,lat: -72,up: 32,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.68},
+  {at: 23.67,flight: 0.74,dist: 136,lat: 44,up: 12,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.36,heavy: true,punch: 0.82,startShift: 14,twinType: 'kamuroWillow',twinPal: 'crimsonGold',twinLat: -44},
+  {at: 24,flight: 0.78,dist: 90,lat: 0,up: 2,type: 'flyThroughCrown',pal: 'kamuroGold',scale: 1.48,heavy: true,punch: 1.06,startShift: 0,twinType: 'peonyRing',twinPal: 'sapphireCyan',twinLat: -48,thirdType: 'kamuroWillow',thirdPal: 'kamuroGold',thirdLat: 48,far: {dist: 310,lat: 72,up: 34,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.72}},
+  {at: 25.42,flight: 0.78,dist: 134,lat: 0,up: 10,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.44,heavy: true,punch: 1.06,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -50,thirdType: 'kamuroWillow',thirdPal: 'kamuroGold',thirdLat: 50,far: {dist: 315,lat: -74,up: 36,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.74}},
+  {at: 27.13,flight: 0.64,allowLow: true,dist: 132,lat: -22,up: -54,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.46,startShift: -8},
+  {at: 28.88,flight: 0.76,dist: 138,lat: 46,up: 6,type: 'peonyRing',pal: 'sapphireCyan',scale: 1.38,heavy: true,punch: 0.9,startShift: 14,twinType: 'strobeWillow',twinPal: 'kamuroGold',twinLat: -46,far: {dist: 305,lat: 0,up: 28,type: 'chrysanthemum',pal: 'sapphireCyan',scale: 1.72}},
+  {at: 30.61,flight: 0.72,dist: 136,lat: -46,up: 6,type: 'kamuroWillow',pal: 'amberCopper',scale: 1.38,heavy: true,punch: 0.86,startShift: -14,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: 46},
+  {at: 32.07,flight: 0.64,allowLow: true,dist: 128,lat: 22,up: -50,type: 'peonyRing',pal: 'sapphireCyan',scale: 1.42,startShift: 8},
+  {at: 33.53,flight: 0.74,dist: 94,lat: 0,up: 3,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.48,heavy: true,punch: 0.96,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -46,far: {dist: 300,lat: 72,up: 30,type: 'chrysanthemum',pal: 'kamuroGold',scale: 1.7}},
+  {at: 37,flight: 0.78,dist: 90,lat: 0,up: 3,type: 'flyThroughCrown',pal: 'crimsonGold',scale: 1.52,heavy: true,punch: 1.02,startShift: 0,twinType: 'peonyRing',twinPal: 'sapphireCyan',twinLat: 46,far: {dist: 305,lat: -70,up: 34,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.7}},
+  {at: 38.22,flight: 0.68,dist: 162,lat: -68,up: 12,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.56,startShift: -18,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: 68},
+  {at: 40.53,flight: 0.68,dist: 170,lat: 74,up: 22,type: 'chrysanthemum',pal: 'crimsonGold',scale: 1.48,startShift: 18,twinType: 'peonyRing',twinPal: 'sapphireCyan',twinLat: -72},
+  {at: 42.87,flight: 0.72,dist: 172,lat: 70,up: 14,type: 'peonyRing',pal: 'sapphireCyan',scale: 1.56,startShift: 18,twinType: 'chrysanthemum',twinPal: 'emeraldGold',twinLat: -70},
+  {at: 45.18,flight: 0.7,dist: 168,lat: -74,up: 20,type: 'kamuroWillow',pal: 'amberCopper',scale: 1.52,startShift: -18,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: 74},
+  {at: 47.49,flight: 0.7,dist: 164,lat: -66,up: 16,type: 'strobeWillow',pal: 'kamuroGold',scale: 1.58,startShift: -16,twinType: 'kamuroWillow',twinPal: 'amberCopper',twinLat: 66},
+  {at: 49,flight: 0.78,dist: 90,lat: 0,up: 2,type: 'flyThroughCrown',pal: 'amberCopper',scale: 1.5,heavy: true,punch: 1.04,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -46,far: {dist: 305,lat: 72,up: 32,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.7}},
+  {at: 49.83,flight: 0.7,dist: 172,lat: 72,up: 18,type: 'chrysanthemum',pal: 'emeraldGold',scale: 1.52,startShift: 18,twinType: 'spiralGalaxy',twinPal: 'amethystGold',twinLat: -72},
+  {at: 52.14,flight: 0.72,dist: 168,lat: 70,up: 12,type: 'chrysanthemum',pal: 'crimsonGold',scale: 1.56,startShift: 18,twinType: 'spiralGalaxy',twinPal: 'amethystGold',twinLat: -68},
+  {at: 54.45,flight: 0.7,dist: 174,lat: -76,up: 22,type: 'peonyRing',pal: 'sapphireCyan',scale: 1.54,startShift: -18,twinType: 'kamuroWillow',twinPal: 'kamuroGold',twinLat: 76},
+  {at: 55.62,flight: 0.72,dist: 178,lat: -72,up: 16,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.6,startShift: -18,twinType: 'chrysanthemum',twinPal: 'titaniumWhite',twinLat: 72},
+  {at: 59.91,flight: 0.91,launch4Beams2027: true},
+  {at: 59.95,flight: 0,punchOnly2027: true,heavy: true,punch: 1.15},
+  {at: 60.31,flight: 0.72,finaleShaku: true,dist: 184,lat: 0,up: 6,scale: 1.48},
+  {at: 61.85,flight: 0,punchOnly2027: true,heavy: true,punch: 1.15}
 ];
 
 const RANDOM_TYPES = ['chrysanthemum', 'kamuroWillow', 'strobeWillow', 'peonyRing', 'heartBurst', 'spiralGalaxy', 'flyThroughCrown'];
 const RANDOM_PALS = ['kamuroGold', 'crimsonGold', 'titaniumWhite', 'sakuraRose', 'sapphireCyan', 'amethystGold', 'emeraldGold', 'amberCopper'];
 
 export class FPVDroneDirector {
-  constructor(camera, pyro, onBeatHit) {
+  constructor(camera, pyro, onCueHit) {
     this.camera = camera;
     this.pyro = pyro;
-    this.onBeatHit = onBeatHit || (() => {});
+    this.onCueHit = onCueHit || (() => {});
     this.spline = new THREE.CatmullRomCurve3(FPV_WAYPOINTS, true, 'centripetal', 0.45);
 
-    this.mode = 'auto';
+    this.mode = 'cruise';
     this.loopTime = 0;
     this.prevLoopTime = 0;
     this.inVocalSlowMo = false;
@@ -174,7 +149,6 @@ export class FPVDroneDirector {
     this.shake = 0;
     this.fovKick = 0;
     this.rollKick = 0;
-    this.beatFlash = 0;
     this._rollKickSign = 1;
 
     this.steerX = 0;
@@ -182,14 +156,15 @@ export class FPVDroneDirector {
     this.targetSteerX = 0;
     this.targetSteerY = 0;
 
-    this.cues = BEAT_CUES.map((c) => ({
+    this.cues = TIMELINE_CUES.map((c) => ({
       ...c,
-      launchT: Math.max(0.0, c.beatT - (c.flight || 0)),
+      launchT: Math.max(0.0, c.at - (c.flight || 0)),
     }));
     this.firedInCycle = new Set();
     this.finaleAnchor = null;
     this.finaleBasis = null; // Stores exact level right/up/fwd basis of `2027` for symmetrical flanking fireworks!
     this.manual2027Timer = 0;
+    this.flythroughBeatResolver = null;
 
     this._p = new THREE.Vector3();
     this._pNext = new THREE.Vector3();
@@ -203,14 +178,14 @@ export class FPVDroneDirector {
 
   // =========================================================================
   // DETERMINISTIC MULTI-ANGLE FPV CAMERA CHOREOGRAPHY AT ANY TIMESTAMP `tSec`
-  // Used BOTH by the live camera AND by `_launchCue(beatT)` so EVERY firework
+  // Used BOTH by the live camera AND by `_launchCue(at)` so EVERY firework
   // aligns dead-on with the drone's exact multi-angle perspective at detonation!
   // =========================================================================
   getChoreographedPoseAt(tSec) {
-    const t = ((tSec % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
-    const isFinale = t >= 24.25;
-    const uFinaleBase = (24.25 / LOOP_DURATION) * 0.99;
-    const u = isFinale ? uFinaleBase + ((t - 24.25) / 5.775) * 0.004 : (t / LOOP_DURATION) * 0.99;
+    const t = mapLegacyTimelineTime(tSec);
+    const isFinale = t >= LEGACY_FINALE_START;
+    const uFinaleBase = (LEGACY_FINALE_START / LEGACY_LOOP_DURATION) * 0.99;
+    const u = isFinale ? uFinaleBase + ((t - LEGACY_FINALE_START) / LEGACY_FINALE_SPAN) * 0.004 : (t / LEGACY_LOOP_DURATION) * 0.99;
     const uLook = (u + 0.06) % 1;
     const uCurv = (u + 0.032) % 1;
 
@@ -224,14 +199,14 @@ export class FPVDroneDirector {
     const baseUp = new THREE.Vector3().crossVectors(baseRight, baseFwd).normalize();
 
     // Smooth 4-Act Multi-Angle FPV Camera Choreography (ZERO cuts, pure cinema flight!)
-    // Act 1 (0.0-3.4s): Low-water skyward launch climb (+14° skyward pitch!)
+    // Act 1 (new 0.00-8.27s): Low-water skyward launch climb (+14° skyward pitch!)
     const act1 = bell(t, -0.5, 0.2, 2.2, 3.8);
-    // Act 2 (3.4-7.0s): Wide sideways crab-orbit across the harbor & bridge (-26° sideways yaw!)
+    // Act 2 (new 8.27-17.03s): Wide sideways crab-orbit across the harbor & bridge (-26° sideways yaw!)
     const act2 = bell(t, 2.9, 4.1, 6.0, 7.2);
-    // Act 3 (7.0-10.8s): Low dive + silky shoulder look-back sweep (+32° reverse glance!)
+    // Act 3 (new 17.03-26.28s): Low dive + silky shoulder look-back sweep (+32° reverse glance!)
     const act3Dive = bell(t, 6.8, 7.7, 8.3, 9.2);
     const act3LookBack = bell(t, 8.1, 9.1, 10.1, 11.2);
-    // Act 4 (10.8-15.7s): High bird's-eye harbor overlook (-13° downward panoramic tilt -> levels into slow-mo!)
+    // Act 4 (new 26.28-38.20s): High bird's-eye harbor overlook (-13° downward panoramic tilt -> levels into slow-mo!)
     const act4Overlook = bell(t, 10.4, 11.5, 13.4, 14.5);
 
     const choreoYaw = isFinale
@@ -268,11 +243,17 @@ export class FPVDroneDirector {
   setMode(newMode) {
     if (newMode === this.mode) return;
     this.mode = newMode;
-    if (newMode === 'free') {
+    if (newMode === 'xiaoyao') {
       const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
       this.freeYaw = euler.y;
       this.freePitch = THREE.MathUtils.clamp(euler.x, -0.75, 0.75);
       this.curPos.copy(this.camera.position);
+      this.finaleAnchor = null;
+      this.finaleBasis = null;
+      this.manual2027Timer = 0;
+      this.shake = 0;
+      this.fovKick = 0;
+      this.rollKick = 0;
     }
   }
 
@@ -323,13 +304,12 @@ export class FPVDroneDirector {
     this.shake = Math.min(1.85, this.shake + amount);
   }
 
-  triggerBeatPunch(strength = 1.0) {
+  triggerCuePunch(strength = 1.0) {
     this.fovKick = Math.min(8.5, this.fovKick + 4.8 * strength);
     this.shake = Math.min(1.65, this.shake + 0.52 * strength);
-    this.beatFlash = Math.min(1.0, Math.max(this.beatFlash, 0.78 * strength));
     this._rollKickSign *= -1;
     this.rollKick = THREE.MathUtils.clamp(this.rollKick + this._rollKickSign * 0.085 * strength, -0.15, 0.15);
-    this.onBeatHit(strength);
+    this.onCueHit(strength);
   }
 
   fireAhead(ndcX = 0, ndcY = 0, instant = false, forcedType = null, forcedPal = null) {
@@ -341,7 +321,7 @@ export class FPVDroneDirector {
     const pal = forcedPal || RANDOM_PALS[Math.floor(Math.random() * RANDOM_PALS.length)];
     if (instant) {
       this.pyro.detonate(target, type, 1.38, pal, this.camera.quaternion.clone());
-      this.triggerBeatPunch(0.55);
+      this.triggerCuePunch(0.55);
     } else {
       const startPos = target.clone();
       startPos.y = WATER_Y + 4;
@@ -354,7 +334,7 @@ export class FPVDroneDirector {
         palette: pal,
         flightTime: 0.48,
         facingQuat: this.camera.quaternion.clone(),
-        onDetonate: () => this.triggerBeatPunch(0.50),
+        onDetonate: () => this.triggerCuePunch(0.50),
       });
     }
   }
@@ -384,7 +364,7 @@ export class FPVDroneDirector {
     const center = this.camera.position.clone().addScaledVector(forward, 146);
     center.y = Math.max(center.y + 12, 18);
     this.pyro.launchWaterfrontWave(center, right, 1.28);
-    this.triggerBeatPunch(0.75);
+    this.triggerCuePunch(0.75);
   }
 
   // BOLD HEITI `2027` CLIMAX:
@@ -417,19 +397,25 @@ export class FPVDroneDirector {
     this.pyro.launch2027FourBeams(center, levelQuat, adaptiveScale, flightTime);
   }
 
-  _launchCue(c, customFlight = null) {
+  // Optional audio-clock resolver for the four fly-through crown cues.
+  // Signature: (cue, loopTimeAtLaunch) -> { at: actualVisualDetonationTime } | null.
+  setFlythroughBeatResolver(resolver) {
+    this.flythroughBeatResolver = typeof resolver === 'function' ? resolver : null;
+  }
+
+  _launchCue(c, customFlight = null, customDetonationTime = null) {
     const flight = customFlight !== null ? customFlight : c.flight;
 
     if (c.launch4Beams2027) {
       this.launch2027Climax(flight || 0.91, false);
       return;
     }
-    if (c.beat2027PunchOnly) {
-      this.triggerBeatPunch(c.punch || 1.15);
+    if (c.punchOnly2027) {
+      this.triggerCuePunch(c.punch || 1.15);
       return;
     }
 
-    const onBeatDetonate = c.heavy ? () => this.triggerBeatPunch(c.punch || 0.85) : null;
+    const onPunchDetonate = c.heavy ? () => this.triggerCuePunch(c.punch || 0.85) : null;
 
     // JAPANESE SHAKU-DAMA (满屏尺玉二次点亮) blooming behind `2027` aligned squarely to the viewport!
     if (c.finaleShaku) {
@@ -456,7 +442,7 @@ export class FPVDroneDirector {
         palette: 'kamuroGold',
         flightTime: flight || 0.72,
         facingQuat: facing,
-        onDetonate: onBeatDetonate,
+        onDetonate: onPunchDetonate,
       });
       return;
     }
@@ -498,7 +484,7 @@ export class FPVDroneDirector {
 
       const aspectSpan = THREE.MathUtils.clamp(this.camera.aspect, 0.90, 1.45);
       const flankLat = (c.lat || -94) * aspectSpan;
-      spawnFlank(c.dist || 240, flankLat, c.up || 30, c.type || 'chrysanthemum', c.pal || 'kamuroGold', c.scale || 1.28, 0, true, onBeatDetonate);
+      spawnFlank(c.dist || 240, flankLat, c.up || 30, c.type || 'chrysanthemum', c.pal || 'kamuroGold', c.scale || 1.28, 0, true, onPunchDetonate);
       if (c.mirrorLat !== undefined) {
         spawnFlank(c.dist || 240, c.mirrorLat * aspectSpan, (c.up || 30) + 2, c.mirrorType || c.type || 'chrysanthemum', c.mirrorPal || 'titaniumWhite', c.scale || 1.28, 0.04, true, null);
       }
@@ -518,33 +504,9 @@ export class FPVDroneDirector {
       return;
     }
 
-    if (this.mode === 'free') {
-      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
-      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion).normalize();
-      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).normalize();
-      const pos = this.camera.position.clone().addScaledVector(forward, c.dist || 128).addScaledVector(right, c.lat || 0).addScaledVector(up, c.up || 10);
-      pos.y = Math.max(pos.y, 12);
-      if (c.waterfrontWave) {
-        this.pyro.launchWaterfrontWave(pos, right, c.scale || 1.28);
-      } else {
-        const startPos = pos.clone();
-        startPos.y = WATER_Y + 4;
-        this.pyro.launchRocket(pos, {
-          startPos,
-          type: c.type || 'chrysanthemum',
-          scale: c.scale || 1.38,
-          palette: c.pal || 'kamuroGold',
-          flightTime: flight || 0.74,
-          isDistant: !!c.isDistant,
-          facingQuat: this.camera.quaternion.clone(),
-          onDetonate: onBeatDetonate,
-        });
-      }
-      return;
-    }
-
-    // Place firework strictly inside the camera's CHOREOGRAPHED multi-angle frame AT `c.beatT`!
-    const pose = this.getChoreographedPoseAt(c.beatT);
+    // Place firework strictly inside the camera's CHOREOGRAPHED multi-angle frame AT `c.at`!
+    const poseTime = customDetonationTime !== null ? customDetonationTime : c.at;
+    const pose = this.getChoreographedPoseAt(poseTime);
     const facing = new THREE.Quaternion().setFromRotationMatrix(
       new THREE.Matrix4().lookAt(pose.pos, pose.pos.clone().addScaledVector(pose.gazeFwd, 120), this._up)
     );
@@ -579,14 +541,14 @@ export class FPVDroneDirector {
 
     if (c.waterfrontWave) {
       this.pyro.launchWaterfrontWave(pos, pose.gazeRight, c.scale || 1.28);
-      if (onBeatDetonate) {
+      if (onPunchDetonate) {
         const punchStart = pos.clone();
         punchStart.y = WATER_Y + 4;
         this.pyro.launchRocket(pos, {
           startPos: punchStart,
           visualOnly: true,
           flightTime: flight || 0.54,
-          onDetonate: onBeatDetonate,
+          onDetonate: onPunchDetonate,
         });
       }
       return;
@@ -604,7 +566,7 @@ export class FPVDroneDirector {
       flightTime: flight || 0.74,
       facingQuat: facing.clone(),
       curveArcX: (c.lat || 0) * 0.14,
-      onDetonate: onBeatDetonate,
+      onDetonate: onPunchDetonate,
     });
 
     if (c.twinType) {
@@ -672,35 +634,48 @@ export class FPVDroneDirector {
     }
   }
 
+  _launchCueWithBeatSync(c, fallbackFlight = null) {
+    let snapped = null;
+    if (c.type === 'flyThroughCrown' && this.flythroughBeatResolver) {
+      snapped = this.flythroughBeatResolver(c, this.loopTime);
+    }
+    if (snapped && Number.isFinite(snapped.at)) {
+      const flight = snapped.at - this.loopTime;
+      // Keep a visible rocket ascent; this guard only rejects entries that became
+      // stale because a low-FPS frame fired well past the nominal launch time.
+      if (flight >= 0.08 && flight <= 2.6) {
+        this._launchCue(c, flight, snapped.at);
+        return;
+      }
+    }
+    this._launchCue(c, fallbackFlight);
+  }
+
   jumpTo(tSec) {
     this.loopTime = ((tSec % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
     this.prevLoopTime = this.loopTime;
     this.firedInCycle.clear();
     this.manual2027Timer = 0;
 
-    this.update(0, 0.016, 1.0, false, false, null, true, true);
+    this.update(0, 0.016, 1.0, false, false, true, true);
 
-    this.cues.forEach((c, idx) => {
-      if (c.beatT < this.loopTime - 0.08) {
-        this.firedInCycle.add(idx);
-      } else if (c.launchT <= this.loopTime && c.beatT > this.loopTime) {
-        this.firedInCycle.add(idx);
-        const rem = Math.max(0.10, c.beatT - this.loopTime);
-        this._launchCue(c, rem);
-      }
-    });
+    if (this.mode === 'cruise') {
+      this.cues.forEach((c, idx) => {
+        if (c.at < this.loopTime - 0.08) {
+          this.firedInCycle.add(idx);
+        } else if (c.launchT <= this.loopTime && c.at > this.loopTime) {
+          this.firedInCycle.add(idx);
+          const rem = Math.max(0.10, c.at - this.loopTime);
+          this._launchCueWithBeatSync(c, rem);
+        }
+      });
+    }
   }
 
-  update(elapsed, dt, speedMul = 1.0, turbo = false, brake = false, syncedAudioTime = null, snap = false, skipCues = false) {
+  update(elapsed, dt, speedMul = 1.0, turbo = false, brake = false, snap = false, skipCues = false) {
     this.prevLoopTime = this.loopTime;
 
-    if (syncedAudioTime !== null && Number.isFinite(syncedAudioTime)) {
-      const nextT = syncedAudioTime % LOOP_DURATION;
-      if (this.prevLoopTime > LOOP_DURATION - 1.5 && nextT < 1.5) {
-        this.firedInCycle.clear();
-      }
-      this.loopTime = nextT;
-    } else if (!snap) {
+    if (!snap && this.mode === 'cruise') {
       this.loopTime += dt * speedMul;
       if (this.loopTime >= LOOP_DURATION) {
         this.loopTime -= LOOP_DURATION;
@@ -709,11 +684,10 @@ export class FPVDroneDirector {
     }
 
     if (this.manual2027Timer > 0) this.manual2027Timer = Math.max(0, this.manual2027Timer - dt);
-    this.inVocalSlowMo = this.mode === 'auto' && this.loopTime >= VOCAL_SLOWMO_START && this.loopTime < VOCAL_SLOWMO_END;
+    this.inVocalSlowMo = this.mode === 'cruise' && this.loopTime >= VOCAL_SLOWMO_START && this.loopTime < VOCAL_SLOWMO_END;
 
     this.fovKick *= Math.pow(0.84, dt * 60);
     this.rollKick *= Math.pow(0.88, dt * 60);
-    this.beatFlash = Math.max(0, this.beatFlash - dt * 3.4);
     this.shake = Math.max(0, this.shake - dt * 2.1);
 
     this.steerX = THREE.MathUtils.lerp(this.steerX, this.targetSteerX, Math.min(1, dt * 5.2));
@@ -723,14 +697,24 @@ export class FPVDroneDirector {
 
     // Authentic FPV racing-drone shockwave shake + subtle continuous high-speed wind buffeting!
     // Calms cleanly during Vocal Slow-Mo and late 2027 afterglow so emotion breathes while flight feels visceral!
-    const isCalmFlight = this.inVocalSlowMo || this.loopTime >= 28.4;
-    const windTremor = isCalmFlight ? 0.04 : this.loopTime >= 24.25 ? 0.08 : 0.22;
+    const loopReturnP =
+      this.mode === 'cruise' && !snap && this.manual2027Timer <= 0 && this.loopTime >= LOOP_RETURN_START
+        ? smootherstep((this.loopTime - LOOP_RETURN_START) / (LOOP_DURATION - LOOP_RETURN_START))
+        : 0;
+    const isCalmFlight = this.inVocalSlowMo || this.loopTime >= FINALE_START + 4.11;
+    const windTremor = loopReturnP > 0
+      ? THREE.MathUtils.lerp(0.08, 0.22, loopReturnP)
+      : isCalmFlight
+        ? 0.04
+        : this.loopTime >= FINALE_START
+          ? 0.08
+          : 0.22;
     const totalShake = this.shake * 1.15 + windTremor;
     const sx = (Math.sin(elapsed * 43.0) + Math.cos(elapsed * 67.0) * 0.55 + Math.sin(elapsed * 19.0) * 0.35) * totalShake;
     const sy = (Math.cos(elapsed * 49.0) + Math.sin(elapsed * 73.0) * 0.55 + Math.cos(elapsed * 23.0) * 0.35) * totalShake;
     const shakeRoll = Math.sin(elapsed * 31.0) * this.shake * 0.022;
 
-    if (this.mode === 'free') {
+    if (this.mode === 'xiaoyao') {
       const keyYaw = (this.keys.a ? 1 : 0) - (this.keys.d ? 1 : 0);
       const keyPitch = (this.keys.w ? 1 : 0) - (this.keys.s ? 1 : 0);
       const yawInput = THREE.MathUtils.clamp(-this.steerX * 1.15 + keyYaw * 0.9, -1.2, 1.2);
@@ -763,7 +747,7 @@ export class FPVDroneDirector {
       this.camera.position.set(this.curPos.x + sx, this.curPos.y + sy, this.curPos.z);
       this.camera.quaternion.copy(this._q);
     } else {
-      const isFinale = this.loopTime >= 24.25 || this.manual2027Timer > 0;
+      const isFinale = this.loopTime >= FINALE_START || this.manual2027Timer > 0;
       if (!isFinale) {
         this.finaleAnchor = null;
         this.finaleBasis = null;
@@ -774,9 +758,9 @@ export class FPVDroneDirector {
       let desiredPos;
       if (isFinale && this.finaleAnchor) {
         desiredPos = this.manual2027Timer > 0 ? this.curPos.clone() : pose.pos.clone();
-        if (this.loopTime >= 24.25 && this.finaleBasis) {
+        if (this.loopTime >= FINALE_START && this.finaleBasis) {
           // Gentle emotional slow push-in toward `2027` (never shrinks away on 2K/4K screens!)
-          const dtFin = Math.max(0, this.loopTime - 24.29);
+          const dtFin = Math.max(0, this.loopTime - FINALE_START);
           desiredPos.addScaledVector(this.finaleBasis.fwd, dtFin * 1.6);
           desiredPos.addScaledVector(this.finaleBasis.right, Math.sin(dtFin * 0.52) * 6.5);
         }
@@ -796,21 +780,46 @@ export class FPVDroneDirector {
       const desiredRoll = isFinale ? shakeRoll : pose.choreoRoll - this.steerX * 0.12 + this.rollKick + shakeRoll;
       const slowFovPull = this.inVocalSlowMo || brake ? -5.0 : 0;
       const desiredFov = (turbo ? 85 : pose.baseFov) + this.fovKick + slowFovPull;
+      let finalRoll = desiredRoll;
+      let finalFov = desiredFov;
+
+      if (loopReturnP > 0) {
+        // Blend the fixed 2027 framing into the exact opening view used at
+        // loopTime 0. Easing is C2-continuous at both ends, so neither the
+        // swing out of 2027 nor the hand-off into round 2 starts with a jerk.
+        const openPose = this.getChoreographedPoseAt(0);
+        const openPos = openPose.pos.clone().addScaledVector(openPose.baseRight, this.steerX * 6.0);
+        openPos.y += this.steerY * 3.5;
+        const openLook = openPos
+          .clone()
+          .addScaledVector(openPose.gazeFwd, 120)
+          .addScaledVector(openPose.gazeRight, this.steerX * 9.0)
+          .addScaledVector(openPose.gazeUp, this.steerY * 6.5);
+        const openRoll = openPose.choreoRoll - this.steerX * 0.12 + this.rollKick + shakeRoll;
+        const openFov = (turbo ? 85 : openPose.baseFov) + this.fovKick + slowFovPull;
+        desiredPos.lerp(openPos, loopReturnP);
+        desiredLook.lerp(openLook, loopReturnP);
+        finalRoll = THREE.MathUtils.lerp(desiredRoll, openRoll, loopReturnP);
+        finalFov = THREE.MathUtils.lerp(desiredFov, openFov, loopReturnP);
+      }
 
       const k = snap ? 1 : Math.min(1, dt * 5.8);
       this.curPos.lerp(desiredPos, k);
       this.curLook.lerp(desiredLook, snap ? 1 : Math.min(1, dt * 6.5));
-      this.curRoll = THREE.MathUtils.lerp(this.curRoll, desiredRoll, snap ? 1 : Math.min(1, dt * 5.8));
-      this.curFov = THREE.MathUtils.lerp(this.curFov, desiredFov, snap ? 1 : Math.min(1, dt * 8.5));
+      this.curRoll = THREE.MathUtils.lerp(this.curRoll, finalRoll, snap ? 1 : Math.min(1, dt * 5.8));
+      this.curFov = THREE.MathUtils.lerp(this.curFov, finalFov, snap ? 1 : Math.min(1, dt * 8.5));
 
       this.camera.position.set(this.curPos.x + sx, this.curPos.y + sy, this.curPos.z);
       this._mat.lookAt(this.camera.position, this.curLook, this._up);
       this._q.setFromRotationMatrix(this._mat);
       this.camera.quaternion.copy(this._q);
 
-      if (!isFinale && (Math.abs(this.lookYawOffset) > 0.002 || Math.abs(this.lookPitchOffset) > 0.002)) {
-        this.camera.rotateY(this.lookYawOffset);
-        this.camera.rotateX(this.lookPitchOffset);
+      const lookBlend = isFinale ? loopReturnP : 1;
+      const applyLookYaw = this.lookYawOffset * lookBlend;
+      const applyLookPitch = this.lookPitchOffset * lookBlend;
+      if (Math.abs(applyLookYaw) > 0.002 || Math.abs(applyLookPitch) > 0.002) {
+        this.camera.rotateY(applyLookYaw);
+        this.camera.rotateX(applyLookPitch);
       }
       this.camera.rotateZ(this.curRoll);
     }
@@ -820,13 +829,13 @@ export class FPVDroneDirector {
       this.camera.updateProjectionMatrix();
     }
 
-    if (skipCues) return;
+    if (skipCues || this.mode !== 'cruise') return;
 
     for (let i = 0; i < this.cues.length; i++) {
       const c = this.cues[i];
       if (!this.firedInCycle.has(i) && this.loopTime >= c.launchT && (this.loopTime - c.launchT < 0.40 || this.prevLoopTime <= c.launchT)) {
         this.firedInCycle.add(i);
-        this._launchCue(c);
+        this._launchCueWithBeatSync(c);
       }
     }
   }

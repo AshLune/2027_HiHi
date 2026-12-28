@@ -1,6 +1,6 @@
-// ZERO-LATENCY, METRONOME-ACCURATE BEAT-GRID PHOTO FLASH MONTAGE (`15.71s -> 24.29s`)
-// Locked directly to the exact 125.85 BPM (`0.4766s`/beat) waveform grid & original reference video cuts!
-// Pre-mounts & pre-decodes all <img> layers in DOM so switching photos has 0.0ms decode latency!
+// FIXED-TIMELINE PHOTO FLASH MONTAGE (`15.71s -> 24.29s`)
+// Cuts follow predetermined seconds in the show timeline; no audio analysis or playback-clock sync is used.
+// Pre-mounts & pre-decodes all <img> layers in DOM so switching photos has 0.0ms decode latency.
 
 const DEFAULT_PHOTO_URLS = [
   './assets/photos/placeholder_01.svg',
@@ -17,38 +17,37 @@ const DEFAULT_PHOTO_URLS = [
   './assets/photos/placeholder_12.svg',
 ];
 
-// Exact 125.85 BPM beat grid (`t(N) = 0.460 + N * 0.4766s`, verified against bgm.mp3 PCM & REF_CUTs!):
-// - Phase 1 (Beats 32..38, 2-beat groove = 0.953s): 15.71 (REF 15.77), 16.66, 17.62, 18.57 (REF 18.60)
-// - Phase 2 (Beats 40..43, 1-beat drive = 0.477s): 19.52, 20.00, 20.48 (snare peak), 20.95
-// - Phase 3 (Beats 44..49, 1-beat kick rush): 21.43, 21.90 (kick), 22.38 (REF 22.40), 22.86, 23.33 (REF 23.37), 23.81
-// - Clean beat-locked exit right on Beat #50 (`24.29s`) -> reveals 4 RISING BEAMS -> Beat #52 (`25.24s`) GIANT 2027!
+// Fixed montage edit timeline (seconds):
+// - Opening 4 photos, ~0.95s each: 15.71, 16.66, 17.62, 18.57
+// - Final 10 photos, ~0.48s each: 19.52, 20.00, 20.48, 20.95, 21.43, 21.90, 22.38, 22.86, 23.33, 23.81
+// - Exit at 24.29s -> 4 rising beams -> giant 2027 formation at ~25.24s
 const MONTAGE_CUTS = [
-  { t: 15.71, motion: 'punchIn', tilt: 'punch', flash: true },   // Beat #32 (Bar downbeat & REF_CUT 15.77s!)
-  { t: 16.66, motion: 'snapIn', tilt: 'l', flash: true },        // Beat #34 (2-beat groove)
-  { t: 17.62, motion: 'slideL', tilt: 'r', flash: false },       // Beat #36 (2-beat groove)
-  { t: 18.57, motion: 'punchIn', tilt: 'c', flash: true },       // Beat #38 (REF_CUT 18.60s!)
-  { t: 19.52, motion: 'snapOut', tilt: 'l', flash: true },       // Beat #40 (Bar downbeat — doubles to 1-beat tempo!)
-  { t: 20.00, motion: 'slideR', tilt: 'r', flash: false },       // Beat #41
-  { t: 20.48, motion: 'punchIn', tilt: 'punch', flash: true },   // Beat #42 (Exact 20.45s snare peak!)
-  { t: 20.95, motion: 'snapIn', tilt: 'l', flash: false },       // Beat #43
-  { t: 21.43, motion: 'snapOut', tilt: 'r', flash: true },       // Beat #44
-  { t: 21.90, motion: 'punchIn', tilt: 'punch', flash: true },   // Beat #45 (Exact 21.88s HUGE kick!)
-  { t: 22.38, motion: 'slideL', tilt: 'l', flash: true },        // Beat #46 (REF_CUT 22.40s!)
-  { t: 22.86, motion: 'snapIn', tilt: 'r', flash: false },       // Beat #47
-  { t: 23.33, motion: 'punchIn', tilt: 'c', flash: true },       // Beat #48 (Bar downbeat, 23.30s kick & REF_CUT 23.37s!)
-  { t: 23.81, motion: 'finalSnap', tilt: 'final', flash: true }, // Beat #49 -> cleanly exits at Beat #50 (24.29s)!
+  { t: 15.71, motion: 'punchIn', tilt: 'punch', flash: true },
+  { t: 16.66, motion: 'snapIn', tilt: 'l', flash: true },
+  { t: 17.62, motion: 'slideL', tilt: 'r', flash: false },
+  { t: 18.57, motion: 'punchIn', tilt: 'c', flash: true },
+  { t: 19.52, motion: 'snapOut', tilt: 'l', flash: true },
+  { t: 20.00, motion: 'slideR', tilt: 'r', flash: false },
+  { t: 20.48, motion: 'punchIn', tilt: 'punch', flash: true },
+  { t: 20.95, motion: 'snapIn', tilt: 'l', flash: false },
+  { t: 21.43, motion: 'snapOut', tilt: 'r', flash: true },
+  { t: 21.90, motion: 'punchIn', tilt: 'punch', flash: true },
+  { t: 22.38, motion: 'slideL', tilt: 'l', flash: true },
+  { t: 22.86, motion: 'snapIn', tilt: 'r', flash: false },
+  { t: 23.33, motion: 'punchIn', tilt: 'c', flash: true },
+  { t: 23.81, motion: 'finalSnap', tilt: 'final', flash: true },
 ];
 
 export const MONTAGE_START = 15.71;
 export const MONTAGE_END = 24.29;
-// 25ms visual anticipation so perceptual shutter cut lands dead-on the auditory drum transient!
+// 25ms fixed visual lead for consistent shutter-cut anticipation on the timeline.
 const VISUAL_LEAD_SEC = 0.025;
 
 // ============================================================================
 // UNIVERSAL AUTOMATIC FACE-PRESERVING FOCAL DETECTOR (works for ANY user's uploaded photos!)
 // Layer 1: Native browser FaceDetector API (Chrome/Edge desktop & Android, instant, zero CDN).
 // Layer 2: Fast 96x96 YCrCb skin-tone + local edge-detail saliency fallback (Safari/iOS/Firefox).
-// Sets BOTH `object-position` AND `transform-origin` to the person's eyes/face so beat-cut zooms
+// Sets BOTH `object-position` AND `transform-origin` to the person's eyes/face so cut zooms
 // pulse gracefully AROUND the face and NEVER clip foreheads or heads!
 // ============================================================================
 async function detectSmartFocalPoint(img) {
@@ -212,7 +211,7 @@ function computeFramePosition(pt, frameAspect) {
 }
 
 // Lightweight client-side photo compressor for user uploads (max 1280px long-edge, JPEG 0.85)
-// Prevents 12MP–48MP phone originals from spiking RAM or lagging rapid beat-cut transitions!
+// Prevents 12MP–48MP phone originals from spiking RAM or lagging rapid cut transitions!
 async function compressUploadedPhoto(file, maxSide = 1280, quality = 0.85) {
   try {
     const bmp = await createImageBitmap(file);
@@ -734,9 +733,9 @@ export class CinemaPhotoMontage {
     }
   }
 
-  update(loopTime, isFreeMode = false) {
+  update(loopTime, isXiaoyao = false) {
     const t = loopTime + VISUAL_LEAD_SEC;
-    if (isFreeMode || t < MONTAGE_START) {
+    if (isXiaoyao || t < MONTAGE_START) {
       this._bridgeFired = false;
       if (this.bridgeEl) this.bridgeEl.classList.remove('firing');
       this._setActive(false, true);

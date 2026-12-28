@@ -117,7 +117,7 @@ body.perf-tier-3 #gesture-guide {
   pointer-events: none;
 }
 
-/* Layer A: Crisp editorial dark-glass film card with delicate warm hairline border & beat-synced 3D tilt! */
+/* Layer A: Crisp editorial dark-glass film card with delicate warm hairline border & cut-synced 3D tilt! */
 #photo-montage {
   position: fixed;
   inset: 0;
@@ -167,7 +167,7 @@ body.perf-tier-3 #gesture-guide {
   }
 }
 
-/* Subtle 3D tilt/sway animations synced to the 125.85 BPM beat cuts (tactile floating film prints!) */
+/* Subtle 3D tilt/sway animations synced to the photo cut timeline (tactile floating film prints!) */
 .card-tilt-c { animation: cardTiltC 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 .card-tilt-l { animation: cardTiltL 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 .card-tilt-r { animation: cardTiltR 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
@@ -279,7 +279,7 @@ body.montage-mode .montage-index {
   opacity: 1;
 }
 
-/* Crisp warm cinema shutter flash right on strong beat cuts */
+/* Crisp warm cinema shutter flash right on strong photo cuts */
 #montage-leak {
   position: fixed;
   inset: 0;
@@ -326,7 +326,7 @@ body.montage-mode .montage-index {
   100% { opacity: 0; transform: scale(1.18); }
 }
 
-/* Razor-crisp GPU-fast beat-locked inner-photo cuts (slightly restrained brightness so skin tones never blow out!) */
+/* Razor-crisp GPU-fast timeline-locked inner-photo cuts (slightly restrained brightness so skin tones never blow out!) */
 .cut-snapIn { animation: cutSnapIn 0.46s cubic-bezier(0.14, 1, 0.26, 1) forwards; }
 .cut-snapOut { animation: cutSnapOut 0.46s cubic-bezier(0.14, 1, 0.26, 1) forwards; }
 .cut-punchIn { animation: cutPunchIn 0.42s cubic-bezier(0.10, 1, 0.22, 1) forwards; }
@@ -380,8 +380,8 @@ body.montage-mode .montage-index {
   );
 }
 
-/* Subtle golden optical beat-pulse vignette on heavy bass drops & warm nostalgic Vocal Slow-Mo glow! */
-#beat-pulse {
+/* Subtle golden optical timeline-pulse vignette on heavy bass drops & warm nostalgic Vocal Slow-Mo glow! */
+#timeline-pulse {
   position: fixed;
   inset: 0;
   pointer-events: none;
@@ -396,38 +396,9 @@ body.montage-mode .montage-index {
   transition: opacity 0.16s ease-out;
 }
 
-body.slowmo-glow #beat-pulse {
+body.slowmo-glow #timeline-pulse {
   opacity: 0.42 !important;
   transition: opacity 0.65s ease;
-}
-
-.music-prompt {
-  position: fixed;
-  top: max(18px, env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  pointer-events: auto;
-  appearance: none;
-  border: 1px solid rgba(255, 224, 163, 0.55);
-  background: rgba(8, 10, 18, 0.84);
-  box-shadow: inset 0 1px 0 rgba(255, 238, 198, 0.14), 0 0 28px rgba(255, 200, 110, 0.25);
-  color: #fff6e0;
-  font-size: 13px;
-  letter-spacing: 0.1em;
-  padding: 8px 20px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: opacity 0.45s ease, transform 0.3s ease, background 0.2s ease;
-}
-
-.music-prompt:hover {
-  background: rgba(255, 208, 128, 0.22);
-}
-
-.music-prompt.hidden {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(-50%) translateY(-8px);
 }
 
 /* Sleek translucent Chinese Hand-Gesture Conductor Guide Bar — shown ONLY when Hand Gesture mode is toggled ON! */
@@ -564,26 +535,94 @@ body.pure-mode.gesture-active #btn-pip-pure {
   display: inline-block;
 }
 
+.timeline-window {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(22px, env(safe-area-inset-right));
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 156px;
+  padding: 6px;
+  border: 1px solid rgba(255, 224, 163, 0.26);
+  border-radius: 12px;
+  background: rgba(6, 8, 14, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 238, 198, 0.08), 0 10px 36px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  pointer-events: auto;
+}
+
+.timeline-option {
+  appearance: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(255, 246, 226, 0.46);
+  font-family: var(--serif);
+  font-size: 13px;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.timeline-option:hover {
+  color: rgba(255, 246, 226, 0.86);
+  background: rgba(255, 214, 138, 0.06);
+}
+
+.timeline-option:focus-visible {
+  outline: 1px solid rgba(255, 224, 163, 0.7);
+  outline-offset: 1px;
+}
+
+.timeline-option.active {
+  color: #ffe8ba;
+  background: rgba(255, 214, 138, 0.16);
+}
+
+.timeline-en {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  opacity: 0.72;
+}
+
+body.pure-mode .timeline-window {
+  display: none;
+}
+
 #status-toast {
   position: fixed;
-  top: 20px;
-  right: 22px;
+  left: 50%;
+  bottom: max(78px, calc(env(safe-area-inset-bottom) + 70px));
+  max-width: 92vw;
   padding: 6px 14px;
   border-radius: 999px;
   border: 1px solid rgba(255, 224, 163, 0.26);
   background: rgba(6, 8, 14, 0.72);
   font-size: 12px;
+  text-align: center;
   white-space: nowrap;
   color: var(--ivory);
   opacity: 0;
-  transform: translateY(-6px);
+  transform: translateX(-50%) translateY(6px);
   transition: opacity 0.3s ease, transform 0.3s ease;
   pointer-events: none;
 }
 
 #status-toast.show {
   opacity: 1;
-  transform: translateY(0);
+  transform: translateX(-50%) translateY(0);
 }
 
 /* Optional Hand Gesture PIP (strict fixed dimensions -> ZERO height jitter when gesture status changes!) */
@@ -667,6 +706,25 @@ body.pure-mode.pure-pip-on #gesture-pip.active {
 }
 
 @media (max-width: 760px) {
+  .timeline-window {
+    top: max(12px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+    min-width: 140px;
+    padding: 5px;
+    gap: 2px;
+  }
+  .timeline-option {
+    gap: 8px;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  .timeline-en {
+    font-size: 9px;
+  }
+  #status-toast {
+    bottom: max(96px, calc(env(safe-area-inset-bottom) + 88px));
+    font-size: 11px;
+  }
   /* Relax horizontal vignette squeeze on narrow portrait phones so left `2` & right `7` stay bright! */
   .cinema-vignette {
     background: radial-gradient(
@@ -730,7 +788,7 @@ body.pure-mode.pure-pip-on #gesture-pip.active {
     padding: 5px 9px;
   }
   #gesture-guide {
-    top: max(54px, calc(env(safe-area-inset-top) + 46px));
+    top: max(84px, calc(env(safe-area-inset-top) + 76px));
     max-width: 94vw;
     flex-wrap: wrap;
     justify-content: center;

@@ -10,3 +10,7 @@ desktop.ini
 *.tmp
 *.bak
 preview_*.html
+
+# Python cache for the optional tools/analyze-bgm-beats.py
+__pycache__/
+*.pyc
