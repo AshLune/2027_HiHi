@@ -189,6 +189,7 @@ class FPVFireworksApp {
       },
       this.isMobile
     );
+    this.photoFireworks.setReleaseHandler((payload) => this.pyro.spawnPhotoEmbers(payload));
 
     this.director = new FPVDroneDirector(this.camera, this.pyro, (strength) => {
       if (this.el && this.el.timelinePulse) {
@@ -492,16 +493,20 @@ class FPVFireworksApp {
   }
 
   // Photo fireworks ------------------------------------------------------------
-  // Called by FPVDroneDirector the moment a photo rocket lifts off. The sky is
-  // gently cleared of any previous burst's embers before each photo launch (and
-  // therefore well before each photo bursts), without touching the new rocket;
-  // inputs/gestures stay locked until the final photo has completely released.
+  // Called by FPVDroneDirector the moment a photo rocket lifts off. Before the first
+  // photo the previous fly-through crown's embers are gently cleared; later photo
+  // embers are allowed to burn out naturally like every other firework. Inputs and
+  // gestures stay locked until the final photo's crisp layer has released.
   _onPhotoFireworkLaunch(index) {
     this.photoFireworks.noteLaunch(index);
-    // Keep the ember fade short: the vocal slow-mo before 38.1s advances the
-    // particle clock at ~0.22x, so a 0.38s fade still finishes before the 38.616s
-    // first burst, leaving a genuinely clean sky for the photo fireworks.
-    this.pyro.beginPhotoSkyClear(0.38);
+    // Clear the previous fly-through crown's embers before the first photo only. Later
+    // photos let earlier photo embers and crown sparks fade naturally, exactly like the
+    // rest of the show's fireworks, instead of snuffing them out at every launch.
+    if (index % 5 === 0) {
+      // The vocal slow-mo before 38.1s advances the particle clock at ~0.22x, so a
+      // 0.38s fade still finishes before the 38.616s first burst.
+      this.pyro.beginPhotoSkyClear(0.38);
+    }
   }
 
   // Called by the pyro rocket at arrival. The live camera is handed to the star
@@ -644,6 +649,7 @@ class FPVFireworksApp {
         photoFireworksActive: this.photoFireworks.isActive,
         photoFireworksBlocking: this.photoFireworks.isBlocking,
         photoRockets: this.pyro.rockets.filter((rk) => rk.skipBurst).length,
+        photoEmbers: this.pyro.lastPhotoEmberCount || 0,
         musicPlaying: this.music.isPlaying && !this.music.audioEl.paused,
         audioContext: this.music.ctx ? this.music.ctx.state : 'none',
         musicTime: this.music.getCurrentTime(),

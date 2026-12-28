@@ -1065,6 +1065,94 @@ export class PhotorealPyroEngine {
     }
   }
 
+  // PHOTO EMBER HAND-OFF — at the photo's release every star in the crisp star layer
+  // is handed over to this same spark field. From here it behaves exactly like the
+  // `2027` / countdown and shell embers: a gentle outward scatter, drag, gravity,
+  // crackle and a fade into the same cold dying-ember blue. The photo layer crossfades
+  // out in place during the first frames, so the picture visibly turns into its own
+  // falling sparks rather than simply fading away.
+  spawnPhotoEmbers(payload) {
+    if (!payload) return 0;
+    const { positions, colors, count, center, right, up, forward } = payload;
+    if (
+      !positions ||
+      !colors ||
+      !count ||
+      !center ||
+      !right ||
+      !up ||
+      !forward
+    ) {
+      return 0;
+    }
+    const n = Math.min(
+      count,
+      Math.floor(positions.length / 3),
+      Math.floor(colors.length / 3)
+    );
+    const dying = new THREE.Color(0x2d62ba);
+    const start = new THREE.Color();
+    let spawned = 0;
+    const rnd = Math.random;
+    for (let k = 0; k < n; k++) {
+      const k3 = k * 3;
+      const px = positions[k3];
+      const py = positions[k3 + 1];
+      const pz = positions[k3 + 2];
+      // Outward scatter from the photo centre, slightly lifted, with a little depth
+      // jitter so the cloud is a volume like a real shell's embers instead of a flat card.
+      let dx = px - center.x;
+      let dy = py - center.y;
+      let dz = pz - center.z;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      dx /= len;
+      dy /= len;
+      dz /= len;
+      // A real break-up, not a slow slide: enough initial speed that the picture opens
+      // into a drifting ember cloud within a few frames, while drag (below) makes the
+      // burst quickly decelerate and start to fall like the shell sparks.
+      const scatter = 16.0 + rnd() * 54.0;
+      const jr = (rnd() - 0.5) * 34.0;
+      const ju = (rnd() - 0.5) * 20.0 + 5.0;
+      const jf = (rnd() - 0.5) * 36.0;
+      const vx = dx * scatter + right.x * jr + up.x * ju + forward.x * jf;
+      const vy =
+        dy * scatter + right.y * jr + up.y * ju + forward.y * jf + 2.0;
+      const vz = dz * scatter + right.z * jr + up.z * ju + forward.z * jf;
+
+      // The star colours are perceptual sRGB values; the spark field works in linear
+      // light, so convert before packing (keeping the photo's own hue on release).
+      // Scale the additive ember brightness down a little: 16k additive sparks at the
+      // photo's full brightness would clip the figure to white before it has a chance
+      // to spread, losing the picture's own colours during the hand-off.
+      start.setRGB(
+        Math.min(1, colors[k3] * 0.72),
+        Math.min(1, colors[k3 + 1] * 0.72),
+        Math.min(1, colors[k3 + 2] * 0.72),
+        THREE.SRGBColorSpace
+      );
+      this._spawnSpark(
+        px,
+        py,
+        pz,
+        vx,
+        vy,
+        vz,
+        start,
+        dying,
+        0.62 + rnd() * 0.36,
+        1.65 + rnd() * 0.85,
+        0.962 + rnd() * 0.012,
+        6.0 + rnd() * 5.0,
+        null,
+        k % 9 === 0 ? 1 : 0
+      );
+      spawned++;
+    }
+    this.lastPhotoEmberCount = spawned;
+    return spawned;
+  }
+
   // Shared construction for the `2027` digits and the 5→1 countdown numerals.
   // The finale holds its razor-sharp shape across the long Shaku-dama climax;
   // countdown uses the exact same ignition/palette/ray language with a shorter
