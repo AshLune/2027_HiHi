@@ -1,5 +1,5 @@
 // Background music auto-playback (assets/bgm.m4a) + synthesized spatial firework SFX.
-// The full 3:33 BGM loops independently from the 65s show timeline. Its audio clock
+// The full trimmed 3:31 BGM loops independently from the 65s show timeline. Its audio clock
 // drives beat-snap lookups for the four fly-through crown nodes (see js/beatSync.js);
 // no runtime spectrum analysis is needed, so the show stays light and deterministic.
 // Firework booms, rising rocket air-whooshes, and Shaku-dama crackle sit beneath the song for extra presence.

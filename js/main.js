@@ -361,7 +361,7 @@ class FPVFireworksApp {
 
   // When the BGM starts together with the opening, match the show clock to the
   // audio clock so the first lap's strong-beat choices line up with the
-  // planned 13/24/37/49s beat anchors (e.g. 12.84/24.47/37.57/48.86s).
+  // planned 12.56/23.56/36.56/48.56s beat anchors (e.g. first lap 12.40/24.03/37.13/48.42s).
   // If the browser blocked autoplay for a while, do not rewind the running
   // show: the live beat resolver simply snaps upcoming crowns to the current
   // music position instead.
@@ -511,13 +511,13 @@ class FPVFireworksApp {
   }
 
   // Called once per lap, just before the 5→1 countdown, to choose a small shared
-  // delay for the entire countdown + `2027` block. The goal is to make the
+  // offset for the entire countdown + `2027` block. The goal is to make the
   // `2027` launch land on a strong beat while keeping every numeral exactly one
   // second apart and preserving the 1s gap from `1` to the `2027` launch.
-  // Only later beats are considered, so the countdown can never need to start
-  // in the past; the delay is capped so the finale still hands off to the 62.5s
-  // loop return. A null return means the audio clock is unavailable, in which
-  // case the director uses its first-lap beat-locked fallback shift.
+  // The plan is prepared at ~52.5s, which leaves enough lead for a shift up to
+  // 0.45s earlier; later shifts are capped at 0.65s so the finale still hands off
+  // to the 62.5s loop return. A null return means the audio clock is unavailable,
+  // in which case the director uses its first-lap beat-locked fallback shift.
   _resolveFinaleBeat(nominalLaunch, loopTime) {
     const audioNow = this.music.getCurrentTime();
     if (audioNow === null) return null;
@@ -525,11 +525,11 @@ class FPVFireworksApp {
     if (!(leadSec > 0.5)) return null;
 
     const snap = pickBeatForCue(audioNow, leadSec, {
-      windowEarlySec: 0,
+      windowEarlySec: 0.45,
       windowLateSec: 0.65,
       minAccent: 2.0,
     });
-    const useBeat = !!snap && snap.mode === 'accent' && snap.delta >= 0 && snap.delta <= 0.65;
+    const useBeat = !!snap && snap.mode === 'accent' && snap.delta >= -0.45 && snap.delta <= 0.65;
     const shift = useBeat ? snap.delta : 0;
     return {
       shift,

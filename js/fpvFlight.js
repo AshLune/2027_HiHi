@@ -14,12 +14,13 @@ import { WATER_Y } from './skyHorizon.js';
 //      In the last ~2.5s the camera eases from the 2027 display back to the opening
 //      pose, so wrapping to 0s continues the same move instead of hard-cutting.
 //
-// Four fly-through crown fireworks have nominal anchors at 13.00s, 24.00s, 37.00s
-// and 49.00s. At runtime main.js snaps each one to a nearby strong beat of the
-// current BGM via `setFlythroughBeatResolver` (see js/beatSync.js); their nominal
-// times remain the launch anchors for the 65s timeline.
+// Four fly-through crown fireworks have nominal anchors at 12.56s, 23.56s, 36.56s
+// and 48.56s (shifted with the BGM's 0.44s lead-in trim). At runtime main.js
+// snaps each one to a nearby strong beat of the current BGM via
+// `setFlythroughBeatResolver` (see js/beatSync.js); their nominal times remain
+// the launch anchors for the 65s timeline.
 // `2027` firework ascent launches at 59.00s.
-// The countdown + `2027` block shares a per-lap beat offset (0–0.65s) chosen
+// The countdown + `2027` block shares a per-lap beat offset (-0.45–+0.65s) chosen
 // from the live audio clock; the 65s loop boundary and 62.5s return never move.
 //
 // EVERY mid-bay & far-horizon firework is placed directly relative to the camera pose at its cue time
@@ -35,12 +36,17 @@ export const VOCAL_SLOWMO_END = 38.1;
 const LOOP_RETURN_START = FINALE_START + 3.5;
 // The whole countdown + `2027` block is prepared once per lap, just before the
 // first numeral launches. main.js reads the live audio clock and may shift the
-// block later by up to `FINALE_BEAT_MAX_SHIFT` so `2027` rises on a strong hit;
+// block earlier/later within the bounds below so `2027` rises on a strong hit;
 // every numeral stays exactly one second apart. Without an audio clock the
 // first-lap beat-locked placement is used as a graceful fallback.
 const FINALE_PLAN_START = 52.5;
 const FINALE_BEAT_MAX_SHIFT = 0.65;
-const FINALE_BEAT_FALLBACK_SHIFT = 0.396;
+const FINALE_BEAT_MAX_EARLY = 0.45;
+// Post-trim first lap: the strong 2027 launch hit sits just before the 59.00s
+// nominal launch (the former 59.397s beat moved to ~58.957s after removing the
+// BGM's 0.44s lead-in), so the beat-locked fallback shifts the block slightly
+// earlier instead of later.
+const FINALE_BEAT_FALLBACK_SHIFT = -0.043;
 // Countdown camera hand-over: begin easing toward the `2027` framing just after
 // the finale beat plan is prepared, and arrive with a short settle margin before
 // numeral 5. Both ends are eased, so the cruise never snaps into the fixed view.
@@ -100,7 +106,7 @@ const TIMELINE_CUES = [
   {at: 10.34,flight: 0.54,waterfrontWave: true,dist: 152,up: 8,scale: 1.28,heavy: true,punch: 0.94},
   {at: 11.63,flight: 0.6,allowLow: true,dist: 120,lat: -28,up: -36,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.32,startShift: -10},
   {at: 12.65,flight: 0.74,isDistant: true,dist: 305,lat: 76,up: 32,type: 'chrysanthemum',pal: 'sapphireCyan',scale: 1.7},
-  {at: 13,flight: 0.78,dist: 88,lat: 0,up: 4,type: 'flyThroughCrown',pal: 'kamuroGold',scale: 1.48,heavy: true,punch: 0.96,startShift: 0,far: {dist: 290,lat: 78,up: 34,type: 'kamuroWillow',pal: 'amberCopper',scale: 1.68}},
+  {at: 12.56,flight: 0.78,dist: 88,lat: 0,up: 4,type: 'flyThroughCrown',pal: 'kamuroGold',scale: 1.48,heavy: true,punch: 0.96,startShift: 0,far: {dist: 290,lat: 78,up: 34,type: 'kamuroWillow',pal: 'amberCopper',scale: 1.68}},
   {at: 14.43,flight: 0.74,dist: 136,lat: -46,up: 12,type: 'spiralGalaxy',pal: 'sapphireCyan',scale: 1.32,heavy: true,punch: 0.78,startShift: -16,twinType: 'kamuroWillow',twinPal: 'amberCopper',twinLat: 46,far: {dist: 300,lat: 0,up: 36,type: 'chrysanthemum',pal: 'kamuroGold',scale: 1.7}},
   {at: 15.28,flight: 0.58,allowLow: true,dist: 116,lat: -52,up: -38,type: 'peonyRing',pal: 'sakuraRose',scale: 1.28,startShift: -12},
   {at: 16.13,flight: 0.74,dist: 134,lat: -56,up: 14,type: 'heartBurst',pal: 'sakuraRose',scale: 1.36,heavy: true,punch: 0.84,startShift: -16,twinType: 'peonyRing',twinPal: 'kamuroGold',twinLat: 34,far: {dist: 310,lat: -12,up: 36,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.7}},
@@ -108,24 +114,24 @@ const TIMELINE_CUES = [
   {at: 20.8,flight: 0.6,allowLow: true,dist: 124,lat: -24,up: -40,type: 'chrysanthemum',pal: 'kamuroGold',scale: 1.32,startShift: -8},
   {at: 21.95,flight: 0.74,isDistant: true,dist: 295,lat: -72,up: 32,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.68},
   {at: 23.67,flight: 0.74,dist: 136,lat: 44,up: 12,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.36,heavy: true,punch: 0.82,startShift: 14,twinType: 'kamuroWillow',twinPal: 'crimsonGold',twinLat: -44},
-  {at: 24,flight: 0.78,dist: 90,lat: 0,up: 2,type: 'flyThroughCrown',pal: 'kamuroGold',scale: 1.48,heavy: true,punch: 1.06,startShift: 0,twinType: 'peonyRing',twinPal: 'sapphireCyan',twinLat: -48,thirdType: 'kamuroWillow',thirdPal: 'kamuroGold',thirdLat: 48,far: {dist: 310,lat: 72,up: 34,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.72}},
+  {at: 23.56,flight: 0.78,dist: 90,lat: 0,up: 2,type: 'flyThroughCrown',pal: 'kamuroGold',scale: 1.48,heavy: true,punch: 1.06,startShift: 0,twinType: 'peonyRing',twinPal: 'sapphireCyan',twinLat: -48,thirdType: 'kamuroWillow',thirdPal: 'kamuroGold',thirdLat: 48,far: {dist: 310,lat: 72,up: 34,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.72}},
   {at: 25.42,flight: 0.78,dist: 134,lat: 0,up: 10,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.44,heavy: true,punch: 1.06,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -50,thirdType: 'kamuroWillow',thirdPal: 'kamuroGold',thirdLat: 50,far: {dist: 315,lat: -74,up: 36,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.74}},
   {at: 27.13,flight: 0.64,allowLow: true,dist: 132,lat: -22,up: -54,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.46,startShift: -8},
   {at: 28.88,flight: 0.76,dist: 138,lat: 46,up: 6,type: 'peonyRing',pal: 'sapphireCyan',scale: 1.38,heavy: true,punch: 0.9,startShift: 14,twinType: 'strobeWillow',twinPal: 'kamuroGold',twinLat: -46,far: {dist: 305,lat: 0,up: 28,type: 'chrysanthemum',pal: 'sapphireCyan',scale: 1.72}},
   {at: 30.61,flight: 0.72,dist: 136,lat: -46,up: 6,type: 'kamuroWillow',pal: 'amberCopper',scale: 1.38,heavy: true,punch: 0.86,startShift: -14,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: 46},
   {at: 32.07,flight: 0.64,allowLow: true,dist: 128,lat: 22,up: -50,type: 'peonyRing',pal: 'sapphireCyan',scale: 1.42,startShift: 8},
   {at: 33.53,flight: 0.74,dist: 94,lat: 0,up: 3,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.48,heavy: true,punch: 0.96,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -46,far: {dist: 300,lat: 72,up: 30,type: 'chrysanthemum',pal: 'kamuroGold',scale: 1.7}},
-  {at: 37,flight: 0.78,dist: 90,lat: 0,up: 3,type: 'flyThroughCrown',pal: 'crimsonGold',scale: 1.52,heavy: true,punch: 1.02,startShift: 0,twinType: 'peonyRing',twinPal: 'sapphireCyan',twinLat: 46,far: {dist: 305,lat: -70,up: 34,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.7}},
+  {at: 36.56,flight: 0.78,dist: 90,lat: 0,up: 3,type: 'flyThroughCrown',pal: 'crimsonGold',scale: 1.52,heavy: true,punch: 1.02,startShift: 0,twinType: 'peonyRing',twinPal: 'sapphireCyan',twinLat: 46,far: {dist: 305,lat: -70,up: 34,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.7}},
   {at: 38.22,flight: 0.68,dist: 162,lat: -68,up: 12,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.56,startShift: -18,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: 68},
   {at: 40.53,flight: 0.68,dist: 170,lat: 74,up: 22,type: 'chrysanthemum',pal: 'crimsonGold',scale: 1.48,startShift: 18,twinType: 'peonyRing',twinPal: 'sapphireCyan',twinLat: -72},
   {at: 42.87,flight: 0.72,dist: 172,lat: 70,up: 14,type: 'peonyRing',pal: 'sapphireCyan',scale: 1.56,startShift: 18,twinType: 'chrysanthemum',twinPal: 'emeraldGold',twinLat: -70},
   {at: 45.18,flight: 0.7,dist: 168,lat: -74,up: 20,type: 'kamuroWillow',pal: 'amberCopper',scale: 1.52,startShift: -18,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: 74},
   {at: 47.49,flight: 0.7,dist: 164,lat: -66,up: 16,type: 'strobeWillow',pal: 'kamuroGold',scale: 1.58,startShift: -16,twinType: 'kamuroWillow',twinPal: 'amberCopper',twinLat: 66},
-  {at: 49,flight: 0.78,dist: 90,lat: 0,up: 2,type: 'flyThroughCrown',pal: 'amberCopper',scale: 1.5,heavy: true,punch: 1.04,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -46,far: {dist: 305,lat: 72,up: 32,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.7}},
+  {at: 48.56,flight: 0.78,dist: 90,lat: 0,up: 2,type: 'flyThroughCrown',pal: 'amberCopper',scale: 1.5,heavy: true,punch: 1.04,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -46,far: {dist: 305,lat: 72,up: 32,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.7}},
   {at: 49.83,flight: 0.7,dist: 172,lat: 72,up: 18,type: 'chrysanthemum',pal: 'emeraldGold',scale: 1.52,startShift: 18,twinType: 'spiralGalaxy',twinPal: 'amethystGold',twinLat: -72},
   // 5→1 spark-numeral countdown, one numeral per second. These are nominal times:
-  // the whole countdown + `2027` block shifts together by 0–0.65s at runtime so
-  // the `2027` launch lands on a strong BGM beat while the 1s cadence never changes.
+  // the whole countdown + `2027` block shifts together by -0.45–+0.65s at runtime
+  // so the `2027` launch lands on a strong BGM beat while the 1s cadence never changes.
   // The former 52.14s, 54.45s and 55.62s ambient cues are removed so the single
   // numerals stay clean and easy to read against the night sky.
   {at: 54,flight: 0.68,countdownDigit: 5,heavy: true,punch: 0.55},
@@ -134,9 +140,9 @@ const TIMELINE_CUES = [
   {at: 57,flight: 0.68,countdownDigit: 2,heavy: true,punch: 0.55},
   {at: 58,flight: 0.68,countdownDigit: 1,heavy: true,punch: 0.55},
   // `2027` base timing (before the shared beat shift): launch at 59.00s,
-  // formation 59.72s, golden Shaku 60.26s, closing punch 60.82s. On the first lap
-  // the beat shift is ~+0.40s, putting these on the 59.40 / 60.12 / 60.66 / 61.22s
-  // musical hits while the loop return stays fixed at 62.50s.
+  // formation 59.72s, golden Shaku 60.26s, closing punch 60.82s. After trimming
+  // the 0.44s BGM lead-in, the first-lap shift is ~-0.04s, putting these on the
+  // 58.96 / 59.68 / 60.22 / 60.78s musical hits while the loop return stays at 62.50s.
   {at: 59.72,flight: 0.72,launch4Beams2027: true},
   {at: 59.76,flight: 0,punchOnly2027: true,heavy: true,punch: 1.15},
   {at: 60.263,flight: 0.72,finaleShaku: true,dist: 184,lat: 0,up: 6,scale: 1.48},
@@ -483,7 +489,7 @@ export class FPVDroneDirector {
       : null;
     const hasBeatShift = !!resolved && Number.isFinite(resolved.shift);
     const shift = hasBeatShift
-      ? THREE.MathUtils.clamp(resolved.shift, 0, FINALE_BEAT_MAX_SHIFT)
+      ? THREE.MathUtils.clamp(resolved.shift, -FINALE_BEAT_MAX_EARLY, FINALE_BEAT_MAX_SHIFT)
       : FINALE_BEAT_FALLBACK_SHIFT;
 
     for (const c of this.cues) {
@@ -928,7 +934,10 @@ export class FPVDroneDirector {
       this.camera.position.set(this.curPos.x + sx, this.curPos.y + sy, this.curPos.z);
       this.camera.quaternion.copy(this._q);
     } else {
-      const isFinale = this.loopTime >= FINALE_START || this.manual2027Timer > 0;
+      // If the BGM-aligned finale launches slightly before the nominal 59.0s
+      // boundary, start the finale camera treatment at the actual launch time.
+      const finaleGate = FINALE_START + Math.min(0, this._finaleShift || 0);
+      const isFinale = this.loopTime >= finaleGate || this.manual2027Timer > 0;
       if (!isFinale) {
         this.finaleAnchor = null;
         this.finaleBasis = null;
