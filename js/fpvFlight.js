@@ -553,6 +553,9 @@ export class FPVDroneDirector {
       flightTime: flight || 0.68,
       facingQuat: facing,
       countdownDigit: c.countdownDigit,
+      // Reuse the `2027` white-beam ascent styling so the countdown rocket
+      // and its numeral feel like the same firework family.
+      isBeam2027: true,
       onDetonate,
     });
   }

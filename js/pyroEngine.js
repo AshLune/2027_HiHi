@@ -53,12 +53,19 @@ export const PYRO_PALETTES = {
   },
 };
 
-// Countdown numerals are warm pyro-white with honey-gold edges, stepping
-// toward the cooler ice-platinum `2027` that follows.
-const COUNTDOWN_GLYPH_COLORS = {
-  core: new THREE.Color(0xffffff),
-  edge: new THREE.Color(0xffc76b),
-  dying: new THREE.Color(0xa33b08),
+// `2027` and the 5→1 countdown share one ice-platinum spark palette so the
+// countdown reads as the opening phrase of the same pyrotechnic family.
+const DIGIT_GLYPH_COLORS = {
+  wide: {
+    core: new THREE.Color(0xf4faff),
+    edge: new THREE.Color(0x8fd4ff),
+    dying: new THREE.Color(0x2d62ba),
+  },
+  narrow: {
+    core: new THREE.Color(0xe6f3ff),
+    edge: new THREE.Color(0x7ac2ff),
+    dying: new THREE.Color(0x2d62ba),
+  },
 };
 
 // BOLD HEAVY SANS-SERIF (加粗黑体) PYROTECHNIC CLUSTER SAMPLER FOR `2027`
@@ -825,7 +832,7 @@ export class PhotorealPyroEngine {
     tr.maxLife = (opts.flightTime || 0.74) + 0.35;
     tr.vx = 0; tr.vy = 0; tr.vz = 0;
     tr.drag = 1; tr.grav = 0; tr.swirl = 0;
-    tr.width = (opts.isBeam2027 ? 0.62 : opts.isDistant ? 0.44 : opts.countdownDigit ? 0.46 : 0.36) * (this.isMobile ? 1.15 : 1.0);
+    tr.width = (opts.isBeam2027 ? 0.62 : opts.isDistant ? 0.44 : 0.36) * (this.isMobile ? 1.15 : 1.0);
     tr.sparkRate = 0;
     tr.sampleInterval = 0.017;
     tr.sampleAcc = 0;
@@ -921,25 +928,49 @@ export class PhotorealPyroEngine {
     if (!strokeNodes) return;
 
     const isNarrow = (typeof window !== 'undefined' ? window.innerWidth : 1280) <= 760;
-    // Cool diamond ice-platinum foreground `2027` creates instant, non-overexposed contrast
-    // right in front of the continuous, full-density deep amber-gold Shaku-dama rain!
-    const cCoreIce = new THREE.Color(isNarrow ? 0xe6f3ff : 0xf4faff);
-    const cEdgeIce = new THREE.Color(isNarrow ? 0x7ac2ff : 0x8fd4ff);
-    const cDyingIce = new THREE.Color(0x2d62ba);
-
-    this._spawnCoreFlash(digitCenter, cCoreIce, (isNarrow ? 0.18 : 0.26) * scale);
+    const colors = DIGIT_GLYPH_COLORS[isNarrow ? 'narrow' : 'wide'];
     if (digitIndex === 0 || digitIndex === 2) {
       this.onBoomAudio(digitCenter, 1.95, 'kamuroWillow');
-      this._registerAmbientFlash(digitCenter, cEdgeIce, isNarrow ? 0.48 : 0.65);
+      this._registerAmbientFlash(digitCenter, colors.edge, isNarrow ? 0.48 : 0.65);
     }
+    this._detonateIceDigit(strokeNodes, digitCenter, facingQuat, scale, 'finale', isNarrow, colors);
+  }
+
+  // Countdown wrapper. One rocket climbs to the center, then the shared helper
+  // builds the same ice-platinum numeral as a `2027` digit, compressed to one
+  // second: radial ignition, cold white/blue sparks and the same ray crown.
+  detonateCountdownDigit(digit, center, facingQuat, scale = 3.2) {
+    const strokeNodes = this.countdownStrokes[digit];
+    if (!strokeNodes) return;
+
+    const isNarrow = (typeof window !== 'undefined' ? window.innerWidth : 1280) <= 760;
+    const colors = DIGIT_GLYPH_COLORS[isNarrow ? 'narrow' : 'wide'];
+    this.onBoomAudio(center, 1.58, 'kamuroWillow');
+    this._registerAmbientFlash(center, colors.edge, 0.38);
+    this._detonateIceDigit(strokeNodes, center, facingQuat, scale, 'countdown', isNarrow, colors);
+  }
+
+  // Shared construction for the `2027` digits and the 5→1 countdown numerals.
+  // The finale holds its razor-sharp shape across the long Shaku-dama climax;
+  // countdown uses the exact same ignition/palette/ray language with a shorter
+  // lifetime so each numeral releases as the next second arrives.
+  _detonateIceDigit(strokeNodes, digitCenter, facingQuat, scale, cadence, isNarrow, colors) {
+    const isCountdown = cadence === 'countdown';
+    const { core: cCoreIce, edge: cEdgeIce, dying: cDyingIce } = colors;
+
+    this._spawnCoreFlash(digitCenter, cCoreIce, (isNarrow ? 0.18 : 0.26) * scale);
 
     const q = facingQuat || new THREE.Quaternion();
     const nodeWorld = new THREE.Vector3();
     const sparkWorld = new THREE.Vector3();
     const dir = new THREE.Vector3();
 
-    const targetSparks = isNarrow ? 1900 : Math.round(2900 * (this.isMobile ? 0.80 : 1.0));
-    const perNode = Math.max(12, Math.min(34, Math.round(targetSparks / Math.max(1, strokeNodes.length))));
+    const targetSparks = isCountdown
+      ? (isNarrow ? 4400 : Math.round(6800 * (this.isMobile ? 0.68 : 1.0)))
+      : (isNarrow ? 1900 : Math.round(2900 * (this.isMobile ? 0.80 : 1.0)));
+    const perNode = isCountdown
+      ? Math.max(8, Math.min(36, Math.round(targetSparks / Math.max(1, strokeNodes.length))))
+      : Math.max(12, Math.min(34, Math.round(targetSparks / Math.max(1, strokeNodes.length))));
     for (let n = 0; n < strokeNodes.length; n++) {
       const nd = strokeNodes[n];
       nodeWorld.set(nd.x * scale, nd.y * scale, nd.z * scale).applyQuaternion(q).add(digitCenter);
@@ -958,11 +989,15 @@ export class PhotorealPyroEngine {
         const initPos = digitCenter.clone().addScaledVector(dir, 0.14 + Math.random() * 0.14);
         const vel = dir.clone().multiplyScalar(3.4 + Math.random() * 0.9);
 
-        // Hold RAZOR-SHARP right through the 61.85s-63.1s Shaku-dama climax, then peel away in an organic wind-swept wave!
+        // Both numerals hold their glyph in the middle of the flight. `2027`
+        // stays locked through the Shaku-dama; countdown peels away late so
+        // the next numeral lands on a clean sky one second later.
         const heightBias = THREE.MathUtils.clamp((nd.y + 20) / 40, 0, 1);
         const waveSkew = Math.sin(nd.x * 0.13 + nd.y * 0.09) * 0.06;
-        const releaseLife = THREE.MathUtils.clamp(0.40 + (1 - heightBias) * 0.05 + waveSkew + Math.random() * 0.19, 0.24, 0.64);
-        const maxLife = 6.6 + Math.random() * 2.2;
+        const releaseLife = isCountdown
+          ? THREE.MathUtils.clamp(0.12 + (1 - heightBias) * 0.03 + waveSkew * 0.5 + Math.random() * 0.07, 0.10, 0.23)
+          : THREE.MathUtils.clamp(0.40 + (1 - heightBias) * 0.05 + waveSkew + Math.random() * 0.19, 0.24, 0.64);
+        const maxLife = isCountdown ? 1.08 + Math.random() * 0.10 : 6.6 + Math.random() * 2.2;
 
         const isCore = !nd.isEdge || k % 2 === 0;
         const sz = isNarrow
@@ -983,7 +1018,7 @@ export class PhotorealPyroEngine {
         );
       }
 
-      if (n % 2 === 0) {
+      if (!isCountdown && n % 2 === 0) {
         this.subBursts.push({
           pos: nodeWorld.clone(),
           delay: 2.25 + Math.random() * 1.45,
@@ -1001,92 +1036,8 @@ export class PhotorealPyroEngine {
         digitCenter.x + dir.x * 0.08, digitCenter.y + dir.y * 0.08, digitCenter.z + dir.z * 0.08,
         dir.x, dir.y + 2.0, dir.z,
         cCoreIce, cDyingIce,
-        1.45 + Math.random() * 0.50,
+        isCountdown ? 0.90 + Math.random() * 0.24 : 1.45 + Math.random() * 0.50,
         0.28, 0.945, 5.2, 0.36, 0.017
-      );
-    }
-  }
-
-  // Countdown numeral shell for 5 → 4 → 3 → 2 → 1.
-  // One rocket climbs toward `center` and bursts into a large spark numeral.
-  // Sparks are born on the glyph strokes with a little sparkle cloud and a
-  // warm halo, so the numeral is readable immediately, holds for most of one
-  // second, then releases into falling embers just as the next count arrives.
-  detonateCountdownDigit(digit, center, facingQuat, scale = 3.2) {
-    const strokeNodes = this.countdownStrokes[digit];
-    if (!strokeNodes) return;
-
-    const isNarrow = (typeof window !== 'undefined' ? window.innerWidth : 1280) <= 760;
-    const { core, edge, dying } = COUNTDOWN_GLYPH_COLORS;
-    const q = facingQuat || new THREE.Quaternion();
-    const nodeWorld = new THREE.Vector3();
-    const sparkWorld = new THREE.Vector3();
-    const dir = new THREE.Vector3();
-
-    this._spawnCoreFlash(center, core, Math.min(1.0, scale * 0.22));
-    this.onBoomAudio(center, 1.58, 'kamuroWillow');
-    this._registerAmbientFlash(center, edge, 0.38);
-
-    const targetSparks = isNarrow ? 4400 : Math.round(6800 * (this.isMobile ? 0.68 : 1.0));
-    const perNode = Math.max(8, Math.min(36, Math.round(targetSparks / Math.max(1, strokeNodes.length))));
-    const cluster = scale * (isNarrow ? 0.28 : 0.34);
-    const drift = scale * (isNarrow ? 0.35 : 0.42);
-
-    for (let n = 0; n < strokeNodes.length; n++) {
-      const nd = strokeNodes[n];
-      nodeWorld.set(nd.x * scale, nd.y * scale, nd.z * scale).applyQuaternion(q).add(center);
-
-      for (let k = 0; k < perNode; k++) {
-        const th = Math.random() * Math.PI * 2;
-        const ph = Math.acos(2 * Math.random() - 1);
-        const rad = Math.pow(Math.random(), 0.72) * cluster;
-        sparkWorld
-          .set(
-            nd.x * scale + Math.sin(ph) * Math.cos(th) * rad + (Math.random() - 0.5) * drift,
-            nd.y * scale + Math.cos(ph) * rad + (Math.random() - 0.5) * drift,
-            nd.z * scale + Math.sin(ph) * Math.sin(th) * rad * 0.55
-          )
-          .applyQuaternion(q)
-          .add(center);
-
-        const isCore = !nd.isEdge || k % 2 === 0;
-        const maxLife = 1.06 + Math.random() * 0.08;
-        const releaseLife = 0.13 + Math.random() * 0.04;
-        const driftAngle = Math.random() * Math.PI * 2;
-        const driftSpeed = 0.45 + Math.random() * 1.5;
-        this._spawnSpark(
-          sparkWorld.x, sparkWorld.y, sparkWorld.z,
-          Math.cos(driftAngle) * driftSpeed,
-          Math.sin(driftAngle) * driftSpeed,
-          (Math.random() - 0.5) * 1.4,
-          isCore ? core : edge,
-          dying,
-          maxLife,
-          isCore ? 3.5 + Math.random() * 0.65 : 2.6 + Math.random() * 0.55,
-          0.986,
-          8.2,
-          nodeWorld.clone(),
-          k % 5 === 0 ? 1 : 0,
-          releaseLife
-        );
-      }
-    }
-
-    // Short golden crown of rays: transforms the big shell into a numeral
-    // instead of a generic round burst, while keeping the glyph silhouette clean.
-    const rayN = Math.round(40 * this.densityScale);
-    for (let k = 0; k < rayN; k++) {
-      const th = (k / rayN) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
-      const elev = (Math.random() - 0.5) * 1.45;
-      const ce = Math.cos(elev);
-      dir.set(Math.cos(th) * ce, Math.sin(elev), Math.sin(th) * ce).applyQuaternion(q);
-      const sp = (32 + Math.random() * 28) * scale;
-      this._spawnRay(
-        center.x + dir.x * 2.0, center.y + dir.y * 2.0, center.z + dir.z * 2.0,
-        dir.x * sp, dir.y * sp + 1.8, dir.z * sp,
-        k % 3 === 0 ? core : edge, dying,
-        0.62 + Math.random() * 0.22,
-        0.27, 0.952, 5.0, 0.30, 0.018
       );
     }
   }
