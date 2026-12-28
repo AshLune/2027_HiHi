@@ -962,18 +962,22 @@ export class PhotorealPyroEngine {
   // rays + loose sparks) so the photo sequence shares the same pyrotechnic
   // language, while the photo pixels themselves stay in a dedicated crisp
   // normal-blended star layer. The crown is sized for the larger photo canvas:
-  // fast, lightly damped rays reach past the image edges and the gold/ice/rose
-  // sparks frame the bloom while the star particles settle into the picture.
+  // fast, lightly damped rays reach past the image edges while a cool blue, ice,
+  // violet and aqua spark field frames the bloom (with a rare champagne accent).
   spawnPhotoBurstCrown(center, facingQuat, intensity = 1.0) {
     const q = facingQuat || new THREE.Quaternion();
     const cIceHead = new THREE.Color(0xf4faff);
     const cIceTail = new THREE.Color(0x2d62ba);
-    const cGoldHead = new THREE.Color(0xfff0c8);
-    const cGoldTail = new THREE.Color(0xff9b3d);
-    const cRoseHead = new THREE.Color(0xffe0ec);
-    const cRoseTail = new THREE.Color(0xd94882);
-    const cAquaHead = new THREE.Color(0xd6fff8);
+    const cBlueHead = new THREE.Color(0xc8e6ff);
+    const cBlueTail = new THREE.Color(0x2f6ce0);
+    const cVioletHead = new THREE.Color(0xe9dcff);
+    const cVioletTail = new THREE.Color(0x7550d8);
+    const cRoseHead = new THREE.Color(0xffd8e9);
+    const cRoseTail = new THREE.Color(0xcf5b95);
+    const cAquaHead = new THREE.Color(0xd2fff7);
     const cAquaTail = new THREE.Color(0x1fa7b8);
+    const cGoldHead = new THREE.Color(0xffe7b8);
+    const cGoldTail = new THREE.Color(0xffa23e);
     const boost = Math.max(0.5, Math.min(1.5, intensity));
 
     this._spawnCoreFlash(center, cIceHead, 0.92 * boost);
@@ -986,20 +990,26 @@ export class PhotorealPyroEngine {
       const a = (k / rayN) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
       const sp = (240 + Math.random() * 250) * boost;
       dir.set(Math.cos(a) * sp, Math.sin(a) * sp, (Math.random() - 0.5) * sp * 0.34).applyQuaternion(q);
-      const kind = k % 5;
+      const kind = k % 7;
       let head = cIceHead;
       let tail = cIceTail;
-      if (kind === 1) {
+      if (kind === 0) {
         head = cGoldHead;
         tail = cGoldTail;
       } else if (kind === 2) {
+        head = cBlueHead;
+        tail = cBlueTail;
+      } else if (kind === 3) {
+        head = cVioletHead;
+        tail = cVioletTail;
+      } else if (kind === 4) {
         head = cRoseHead;
         tail = cRoseTail;
-      } else if (kind === 3) {
+      } else if (kind === 5) {
         head = cAquaHead;
         tail = cAquaTail;
-      } else if (kind === 4) {
-        head = cGoldHead;
+      } else if (kind === 6) {
+        head = cBlueHead;
         tail = cIceTail;
       }
       this._spawnRay(
@@ -1024,16 +1034,22 @@ export class PhotorealPyroEngine {
       dir.set(dx * sp, dy * sp, dz * sp * 0.72).applyQuaternion(q);
       off.set(dx * r0, dy * r0 + 2.0, dz * r0 * 0.72).applyQuaternion(q);
 
-      const kind = k % 4;
-      let head = cGoldHead;
-      let tail = cGoldTail;
-      if (kind === 1) {
+      const kind = k % 6;
+      let head = cBlueHead;
+      let tail = cBlueTail;
+      if (kind === 0) {
+        head = cGoldHead;
+        tail = cGoldTail;
+      } else if (kind === 1) {
         head = cIceHead;
         tail = cIceTail;
       } else if (kind === 2) {
+        head = cVioletHead;
+        tail = cVioletTail;
+      } else if (kind === 3) {
         head = cRoseHead;
         tail = cRoseTail;
-      } else if (kind === 3) {
+      } else if (kind === 4) {
         head = cAquaHead;
         tail = cAquaTail;
       }

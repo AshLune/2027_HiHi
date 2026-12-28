@@ -8,7 +8,7 @@ import { WATER_Y } from './skyHorizon.js';
 //   3) `17.03s -> 26.28s`: Thrilling Dive-Swoop & Silky Shoulder Look-Back (俯冲掠过 + 丝滑回眸扫视!)
 //   4) `26.28s -> 38.20s`: High Panoramic Harbor Overlook -> Weightless Vocal Slow-Mo Float (高空俯瞰全湾 -> 慢放悬停!)
 //   5) `38.20s -> 59.00s`: Starry Sky Cruise, opening with five photo fireworks
-//      (~38.62 -> 47.64s; each shell blooms into a coloured-star photo), then the fourth
+//      (~38.10 -> 47.64s; each shell blooms into a coloured-star photo), then the fourth
 //      fly-through crown and a one-per-second 5 -> 4 -> 3 -> 2 -> 1 spark-numeral countdown
 //      (nominal 54.00–59.00s)
 //   6) `59.00s -> 65.00s`: Bold Heiti `2027` Climax framed by layered flanking & skyline fireworks
@@ -127,12 +127,13 @@ const TIMELINE_CUES = [
   {at: 36.56,flight: 0.78,dist: 90,lat: 0,up: 3,type: 'flyThroughCrown',pal: 'crimsonGold',scale: 1.52,heavy: true,punch: 1.02,startShift: 0,twinType: 'peonyRing',twinPal: 'sapphireCyan',twinLat: 46,far: {dist: 305,lat: -70,up: 34,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.7}},
   // Photo fireworks — also the pre-analysed BGM beat anchors (38.616 / 40.404 / 42.261 /
   // 44.073 / 45.837s). Each rocket climbs from the water and, on arrival, bursts into a
-  // photo made of coloured star pixels (see js/photoFireworks.js for hold/release timing).
-  {at: 38.616,flight: 0.78,dist: 126,lat: 0,up: 15,photo: 0,startShift: -16,curveArcX: -12},
-  {at: 40.404,flight: 0.78,dist: 128,lat: 0,up: 16,photo: 1,startShift: 14,curveArcX: 10},
-  {at: 42.261,flight: 0.78,dist: 130,lat: 0,up: 15,photo: 2,startShift: -14,curveArcX: -10},
-  {at: 44.073,flight: 0.78,dist: 128,lat: 0,up: 16,photo: 3,startShift: 16,curveArcX: 12},
-  {at: 45.837,flight: 0.78,dist: 126,lat: 0,up: 17,photo: 4,startShift: 0,curveArcX: 0},
+  // photo made of coloured star pixels. The 0.52s ascent launches each next rocket just
+  // after the previous photo has finished fading, so no trail cuts through a held image.
+  {at: 38.616,flight: 0.52,dist: 126,lat: 0,up: 15,photo: 0,startShift: -16,curveArcX: -12},
+  {at: 40.404,flight: 0.52,dist: 128,lat: 0,up: 16,photo: 1,startShift: 14,curveArcX: 10},
+  {at: 42.261,flight: 0.52,dist: 130,lat: 0,up: 15,photo: 2,startShift: -14,curveArcX: -10},
+  {at: 44.073,flight: 0.52,dist: 128,lat: 0,up: 16,photo: 3,startShift: 16,curveArcX: 12},
+  {at: 45.837,flight: 0.52,dist: 126,lat: 0,up: 17,photo: 4,startShift: 0,curveArcX: 0},
   {at: 48.56,flight: 0.78,dist: 90,lat: 0,up: 2,type: 'flyThroughCrown',pal: 'amberCopper',scale: 1.5,heavy: true,punch: 1.04,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -46,far: {dist: 305,lat: 72,up: 32,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.7}},
   {at: 49.83,flight: 0.7,dist: 172,lat: 72,up: 18,type: 'chrysanthemum',pal: 'emeraldGold',scale: 1.52,startShift: 18,twinType: 'spiralGalaxy',twinPal: 'amethystGold',twinLat: -72},
   // 5→1 spark-numeral countdown, one numeral per second. These are nominal times:
@@ -624,7 +625,7 @@ export class FPVDroneDirector {
         type: 'chrysanthemum',
         scale: 1.0,
         palette: 'titaniumWhite',
-        flightTime: flight || 0.78,
+        flightTime: flight || 0.52,
         facingQuat: facing,
         curveArcX: c.curveArcX !== undefined ? c.curveArcX : 0,
         // Share the countdown's white-beam ascent so photo shells read as the same

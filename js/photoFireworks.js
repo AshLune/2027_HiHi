@@ -7,13 +7,13 @@
 // visible underneath: the canvas draws on black and is screen-blended over the
 // stage, so the sea, bridge and flight camera remain in view around the photo.
 //
-// The burst -> gather -> hold -> release rhythm deliberately follows the 2027 /
-// countdown spark numerals: an ice-white core flash and radial ray crown, then
-// each star is ignited at the core, springs outward past its sampled pixel and
-// settles into the picture, holds it and finally drifts away like dying embers.
-// Crisp normal-blended star points plus a matching additive aura preserve the
-// photo's own colours instead of washing them into one white blob. There is no
-// opaque album layer, caption, frame or separate sky.
+// The burst -> hold -> release rhythm follows the 2027 / countdown spark numerals:
+// an ice-white core flash and cool radial ray crown, then every star leaves the
+// burst core at once and flies straight to its sampled pixel in one ease-out pass.
+// There is no overshoot, swirl or snap-back; the picture locks once it is formed,
+// holds, and finally drifts away like dying embers. Crisp, sparse normal-blended
+// star points plus a subtle cool aura keep the photo legible without turning into
+// a white blob. There is no opaque album layer, caption, frame or separate sky.
 //
 // Photos are read entirely in the browser. Defaults live in ./assets/photos/test1..5;
 // uploads are decoded and sampled locally, and only sampled colours are retained.
@@ -36,29 +36,29 @@ const R2_A1 = 1 / R2_GOLDEN;
 const R2_A2 = 1 / (R2_GOLDEN * R2_GOLDEN);
 const TAU = Math.PI * 2;
 
-// Timing is measured from the actual burst at the rocket's sky target. Each star's
-// ignition is staggered over 0.08s and its radial flight takes 0.78s, so the whole
-// photo has settled by ~0.86s. Photos 1–4 begin releasing at 1.50s and are gone at
-// 1.72s, ~0.07s before the next burst. The last photo begins its release on the
-// 47.323s strong beat (45.837 + 1.486) and is gone 0.32s later, 0.14s before the
-// fourth crown's nominal launch at 47.78s.
-const BURST_SEC = 0.26; // debug phase label; the shader starts flying at age zero
-const FORM_SEC = 0.78;
-const IGNITION_SPREAD = 0.08;
-const HOLD_END = 1.50;
-const FADE_SEC = 0.22;
+// Timing is measured from the actual burst at the rocket's sky target. Every star
+// flies out together and the photo locks in one monotonic pass by ~0.60s. Photos
+// 1–4 begin releasing at 1.04s and are gone at 1.22s; the next photo rocket does not
+// leave the water until a few frames after that, so no white rocket trail ever cuts
+// through a held picture. The last photo begins its release on the 47.323s strong
+// beat (45.837 + 1.486) and is gone 0.32s later, 0.14s before the fourth crown's
+// nominal launch at 47.78s.
+const BURST_SEC = 0.22; // debug phase label; the shader starts flying at age zero
+const FORM_SEC = 0.60;
+const HOLD_END = 1.04;
+const FADE_SEC = 0.18;
 const LAST_FADE_START = 1.486;
 const LAST_FADE_SEC = 0.32;
 
-// Hot spark colours at the moment of the burst. As the bloom gathers into the
-// photo each particle interpolates from one of these to its sampled image colour.
+// Cool burst colours at the moment of ignition. As the stars fly to their pixels
+// each particle interpolates from one of these to its sampled (cool-graded) colour.
 const BURST_PALETTE = [
-  [1.0, 0.92, 0.74], // warm white-hot
-  [1.0, 0.70, 0.30], // amber gold
-  [0.34, 0.72, 1.0], // ice blue
-  [1.0, 0.42, 0.68], // rose
-  [0.64, 0.46, 1.0], // violet
-  [0.28, 0.90, 0.72], // emerald-aqua
+  [0.90, 0.96, 1.0], // ice white
+  [0.50, 0.76, 1.0], // polar blue
+  [0.64, 0.62, 1.0], // periwinkle
+  [0.90, 0.58, 0.80], // cool rose
+  [0.42, 0.90, 0.84], // aqua mint
+  [0.95, 0.84, 0.66], // rare champagne accent
 ];
 
 // Shared by the crisp star points and their soft aura. Local positions are in
@@ -75,45 +75,33 @@ const PHOTO_POSITION_GLSL = /* glsl */ `
   uniform float uFade;
   uniform float uTime;
   uniform float uFormSec;
-  uniform float uIgnitionSpread;
   uniform vec3 uCenter;
   uniform vec3 uRight;
   uniform vec3 uUp;
   uniform float uHalfHeight;
+  uniform vec2 uNdcAnchor;
+  uniform vec2 uNdcTarget;
+  uniform float uNdcFit;
+
+  float photoEaseOutCubic(float x) {
+    float t = clamp(x, 0.0, 1.0);
+    return 1.0 - pow(1.0 - t, 3.0);
+  }
 
   float photoSmoother(float x) {
     float t = clamp(x, 0.0, 1.0);
     return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
   }
 
-  vec2 photoSparkLocal(out float gatherOut, out float releaseOut) {
-    // Just like the 2027 / countdown spark numerals, every star is ignited at the
-    // burst core and sees a spring-like attraction toward its sampled pixel. Here
-    // the radial flight is tuned to overshoot the final layout slightly, so the
-    // photo blooms outward like a firework, hangs for a breath, then snaps crisp.
-    float delay = aSeed.z * uIgnitionSpread;
-    float flight = clamp((uAge - delay) / max(0.001, uFormSec), 0.0, 1.0);
-    float arc = sin(flight * 3.141592653589793);
-    float radial = (1.0 - pow(1.0 - flight, 3.0)) * (1.0 + 0.15 * arc);
-    radial += (aSeed.y - 0.5) * 0.12 * arc;
-    vec2 pos = aStart + (aTarget - aStart) * radial;
-    gatherOut = photoSmoother(clamp((flight - 0.10) / 0.80, 0.0, 1.0));
-
-    // Curved, comet-like approach to the pixel; the rotation is zero at both ends
-    // so the finished photo holds an exact, razor-sharp layout.
-    float angle = arc * mix(-0.46, 0.46, aSeed.x);
-    float ca = cos(angle);
-    float sa = sin(angle);
-    pos = mat2(ca, -sa, sa, ca) * pos;
-    float len = max(length(pos), 0.0001);
-    pos += (pos / len) * arc * mix(0.005, 0.06, aSeed.y);
-
-    // Barely-there breathing while the photo is held, so it stays crisp.
-    float settle = gatherOut * (1.0 - uFade);
-    pos += vec2(
-      sin(uTime * 0.55 + aSeed.y * 6.2831853),
-      cos(uTime * 0.49 + aSeed.z * 6.2831853)
-    ) * (0.0005 + 0.0010 * aSeed.x) * settle;
+  vec2 photoSparkLocal(out float gatherOut, out float releaseOut, out float bloomOut) {
+    // ONE-SHOT FORMATION: all stars leave the burst core together and travel
+    // monotonically to their final pixel with an ease-out curve. The path never
+    // passes the target, never rotates and never comes back; once landed it locks.
+    float flight = clamp(uAge / max(0.001, uFormSec), 0.0, 1.0);
+    float ease = photoEaseOutCubic(flight);
+    bloomOut = 1.0 - ease;
+    gatherOut = photoSmoother(clamp(flight / 0.94, 0.0, 1.0));
+    vec2 pos = mix(aStart, aTarget, ease);
 
     // Staggered release: sparks slide sideways, fall like embers and fade out.
     releaseOut = clamp(uFade * 1.38 - aSeed.z * 0.38, 0.0, 1.0);
@@ -125,6 +113,17 @@ const PHOTO_POSITION_GLSL = /* glsl */ `
 
   vec3 photoSparkWorld(vec2 localPos) {
     return uCenter + uRight * (localPos.x * uHalfHeight) + uUp * (localPos.y * uHalfHeight);
+  }
+
+  // Safety framing in screen space: the picture stays world-anchored while it fits,
+  // and only softly shifts/shrinks near the viewport edge so a drifting camera can
+  // never crop the photo. At rest the uniforms form an exact identity transform.
+  vec4 photoSparkClip(vec2 localPos) {
+    vec4 clip = projectionMatrix * viewMatrix * vec4(photoSparkWorld(localPos), 1.0);
+    float w = max(clip.w, 0.0001);
+    vec2 ndc = clip.xy / w;
+    ndc = uNdcTarget + (ndc - uNdcAnchor) * uNdcFit;
+    return vec4(ndc * w, clip.z, clip.w);
   }
 `;
 
@@ -149,6 +148,39 @@ function mulberry32(seed) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+// Separable box blur used only to compute a smooth importance map for star sampling.
+function boxBlur(src, w, h, radius) {
+  const tmp = new Float32Array(w * h);
+  const out = new Float32Array(w * h);
+  const win = radius * 2 + 1;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let sum = 0;
+    for (let x = -radius; x <= radius; x++) {
+      sum += src[row + Math.min(w - 1, Math.max(0, x))];
+    }
+    for (let x = 0; x < w; x++) {
+      tmp[row + x] = sum / win;
+      const add = Math.min(w - 1, x + radius + 1);
+      const sub = Math.max(0, x - radius);
+      sum += src[row + add] - src[row + sub];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let sum = 0;
+    for (let y = -radius; y <= radius; y++) {
+      sum += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+    }
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = sum / win;
+      const add = Math.min(h - 1, y + radius + 1);
+      const sub = Math.max(0, y - radius);
+      sum += tmp[add * w + x] - tmp[sub * w + x];
+    }
+  }
+  return out;
 }
 
 function loadUrlImage(url) {
@@ -250,17 +282,10 @@ export class PhotoFireworks {
     this._refHalfHeight = 1;
     this._refHeight = 1;
 
-    this._particleCount = this.isMobile ? 13000 : 24000;
-    this._slotOffsets = [0, 0.27, 0.53, 0.74, 0.91].map((f) =>
-      Math.round(this._particleCount * f) % this._particleCount
-    );
-
-    this._r2u = new Float32Array(this._particleCount);
-    this._r2v = new Float32Array(this._particleCount);
-    for (let i = 0; i < this._particleCount; i++) {
-      this._r2u[i] = (0.5 + R2_A1 * i) % 1;
-      this._r2v[i] = (0.5 + R2_A2 * i) % 1;
-    }
+    // Sparser than the old album: individual star pixels have room to breathe.
+    // Sampling is content-aware (see _samplePhoto), so most particles gather on the
+    // coloured subject and detailed edges while the pale backdrop only gets dust.
+    this._particleCount = this.isMobile ? 7000 : 12000;
 
     this._seeds = new Float32Array(this._particleCount * 3);
     const seedRng = mulberry32(0x2027a1b2);
@@ -269,6 +294,9 @@ export class PhotoFireworks {
     this._camPos = new THREE.Vector3();
     this._right = new THREE.Vector3(1, 0, 0);
     this._up = new THREE.Vector3(0, 1, 0);
+    this._frameVec = new THREE.Vector3();
+    this._activeHalfW = 0.5;
+    this._activeHalfH = 0.5;
 
     this._initRenderer();
     if (this.enabled) {
@@ -307,6 +335,8 @@ export class PhotoFireworks {
     const slot = this._slotFor(index);
     const targetDef = this._targets[slot];
     if (!targetDef) return false;
+    this._activeHalfW = targetDef.rect.widthUnits * 0.5;
+    this._activeHalfH = targetDef.rect.heightUnits * 0.5;
 
     // At the burst instant the image plane is aligned with the real FPV camera
     // (including its roll). From then on it stays anchored in the sky, so camera
@@ -328,7 +358,10 @@ export class PhotoFireworks {
     u.uRight.value.copy(this._right);
     u.uUp.value.copy(this._up);
     u.uHalfHeight.value = halfHeight;
-    u.uGain.value = 1.06;
+    u.uGain.value = 1.10;
+    u.uNdcAnchor.value.set(0, 0);
+    u.uNdcTarget.value.set(0, 0);
+    u.uNdcFit.value = 1;
 
     this._prepareBurst(slot);
 
@@ -398,6 +431,7 @@ export class PhotoFireworks {
       1.85
     );
 
+    this._computeFraming(camera);
     this._render(camera);
   }
 
@@ -465,6 +499,7 @@ export class PhotoFireworks {
       fadeStart: active ? this._activeFadeStart : null,
       fadeSec: active ? this._activeFadeSec : null,
       particles: this._particleCount,
+      dust: active ? this._photos[this.activePhoto]?.dust ?? 0 : 0,
       custom: this._usingCustom,
       layout: this._layout
         ? {
@@ -476,13 +511,21 @@ export class PhotoFireworks {
       timing: {
         burstSec: BURST_SEC,
         flightSec: FORM_SEC,
-        ignitionSpread: IGNITION_SPREAD,
-        formSec: FORM_SEC + IGNITION_SPREAD,
+        formSec: FORM_SEC,
         holdEnd: HOLD_END,
         fadeSec: FADE_SEC,
         lastFadeStart: LAST_FADE_START,
         lastFadeSec: LAST_FADE_SEC,
       },
+      framing: this._photoUniforms
+        ? {
+            anchorX: round3(this._photoUniforms.uNdcAnchor.value.x),
+            anchorY: round3(this._photoUniforms.uNdcAnchor.value.y),
+            targetX: round3(this._photoUniforms.uNdcTarget.value.x),
+            targetY: round3(this._photoUniforms.uNdcTarget.value.y),
+            fit: round3(this._photoUniforms.uNdcFit.value),
+          }
+        : null,
     };
   }
 
@@ -520,11 +563,13 @@ export class PhotoFireworks {
       uFade: { value: 0 },
       uTime: { value: 0 },
       uFormSec: { value: FORM_SEC },
-      uIgnitionSpread: { value: IGNITION_SPREAD },
       uCenter: { value: new THREE.Vector3() },
       uRight: { value: new THREE.Vector3(1, 0, 0) },
       uUp: { value: new THREE.Vector3(0, 1, 0) },
       uHalfHeight: { value: 1 },
+      uNdcAnchor: { value: new THREE.Vector2(0, 0) },
+      uNdcTarget: { value: new THREE.Vector2(0, 0) },
+      uNdcFit: { value: 1 },
       uPerspScale: { value: 1 },
       uPointSize: { value: 4 },
       uPixelRatio: { value: 1 },
@@ -554,25 +599,21 @@ export class PhotoFireworks {
         void main() {
           float gather;
           float release;
-          vec2 localPos = photoSparkLocal(gather, release);
-          gl_Position = projectionMatrix * viewMatrix * vec4(photoSparkWorld(localPos), 1.0);
+          float bloom;
+          vec2 localPos = photoSparkLocal(gather, release, bloom);
+          gl_Position = photoSparkClip(localPos);
 
-          float delay = aSeed.z * uIgnitionSpread;
-          float ignition = smoothstep(0.0, 0.035, uAge - delay);
-          float flight = clamp((uAge - delay) / max(0.001, uFormSec), 0.0, 1.0);
-          float arc = sin(flight * 3.141592653589793);
-          float hot = 1.0 - gather;
           float calmTwinkle = 0.85 + 0.15 * sin(uTime * (0.65 + 1.4 * aSeed.z) + aSeed.y * 19.0);
           float flareTwinkle = 0.72 + 0.28 * sin(uAge * 25.0 + aSeed.y * 42.0);
-          vTwinkle = mix(flareTwinkle, calmTwinkle, smoothstep(0.30, 0.95, gather));
-          vColor = mix(aBurstColor, aPhotoColor, gather) * (1.0 + 0.24 * arc + 0.08 * hot) * uGain;
-          vSparkFade = (1.0 - smoothstep(0.06, 0.94, release)) * ignition;
+          vTwinkle = mix(flareTwinkle, calmTwinkle, smoothstep(0.35, 0.95, gather));
+          vColor = mix(aBurstColor, aPhotoColor, gather) * (1.0 + 0.10 * bloom) * uGain;
+          vSparkFade = 1.0 - smoothstep(0.06, 0.94, release);
 
-          float hero = step(0.965, aSeed.x);
+          float hero = step(0.982, aSeed.x);
           vHero = hero;
-          float size = uPointSize * mix(0.70, 1.30, aSeed.x)
-            * (1.0 + 0.24 * arc + 0.08 * hot) * (1.0 + 0.75 * hero) * ignition;
-          gl_PointSize = size * uPerspScale * uPixelRatio;
+          float size = uPointSize * mix(0.78, 1.22, aSeed.x)
+            * (1.0 + 0.22 * bloom) * (1.0 + 0.55 * hero);
+          gl_PointSize = size * uPerspScale * uPixelRatio * uNdcFit;
         }
       `,
       fragmentShader: /* glsl */ `
@@ -586,21 +627,21 @@ export class PhotoFireworks {
           if (vSparkFade <= 0.001) discard;
           vec2 q = gl_PointCoord - 0.5;
           float d = length(q);
-          float core = 1.0 - smoothstep(0.08, 0.34, d);
-          float halo = exp(-d * d * 18.0) * 0.42;
+          float core = 1.0 - smoothstep(0.08, 0.36, d);
+          float halo = exp(-d * d * 22.0) * 0.30;
           float alpha = clamp(core + halo, 0.0, 1.0);
-          alpha *= 1.0 - smoothstep(0.40, 0.50, d);
+          alpha *= 1.0 - smoothstep(0.42, 0.50, d);
           alpha *= vSparkFade;
 
-          vec3 color = mix(vColor, vec3(1.0, 0.985, 0.955), core * 0.18);
-          color = clamp(color * (0.92 + 0.20 * core) * vTwinkle, 0.0, 1.0);
+          vec3 color = mix(vColor, vec3(0.94, 0.975, 1.0), core * 0.14);
+          color = clamp(color * (0.94 + 0.16 * core) * vTwinkle, 0.0, 1.0);
           if (vHero > 0.5) {
             vec2 qa = abs(q);
-            float h1 = (1.0 - smoothstep(0.0, 0.44, qa.y)) * (1.0 - smoothstep(0.0, 0.045, qa.x));
-            float h2 = (1.0 - smoothstep(0.0, 0.44, qa.x)) * (1.0 - smoothstep(0.0, 0.045, qa.y));
+            float h1 = (1.0 - smoothstep(0.0, 0.40, qa.y)) * (1.0 - smoothstep(0.0, 0.038, qa.x));
+            float h2 = (1.0 - smoothstep(0.0, 0.40, qa.x)) * (1.0 - smoothstep(0.0, 0.038, qa.y));
             float spike = (h1 + h2) * (0.55 + 0.45 * vTwinkle) * vSparkFade;
-            color = mix(color, vec3(1.0, 0.975, 0.925), min(1.0, spike * 0.85));
-            alpha = max(alpha, spike * 0.95);
+            color = mix(color, vec3(0.94, 0.975, 1.0), min(1.0, spike * 0.80));
+            alpha = max(alpha, spike * 0.90);
           }
           gl_FragColor = vec4(color, alpha);
         }
@@ -616,7 +657,7 @@ export class PhotoFireworks {
       blending: THREE.AdditiveBlending,
       uniforms: {
         ...uniformBase,
-        uAuraScale: { value: 2.2 },
+        uAuraScale: { value: 1.9 },
       },
       vertexShader: /* glsl */ `
         ${PHOTO_POSITION_GLSL}
@@ -640,23 +681,19 @@ export class PhotoFireworks {
           }
           float gather;
           float release;
-          vec2 localPos = photoSparkLocal(gather, release);
-          gl_Position = projectionMatrix * viewMatrix * vec4(photoSparkWorld(localPos), 1.0);
+          float bloom;
+          vec2 localPos = photoSparkLocal(gather, release, bloom);
+          gl_Position = photoSparkClip(localPos);
 
-          float delay = aSeed.z * uIgnitionSpread;
-          float ignition = smoothstep(0.0, 0.035, uAge - delay);
-          float flight = clamp((uAge - delay) / max(0.001, uFormSec), 0.0, 1.0);
-          float arc = sin(flight * 3.141592653589793);
-          float hot = 1.0 - gather;
           float calmTwinkle = 0.85 + 0.15 * sin(uTime * (0.65 + 1.4 * aSeed.z) + aSeed.y * 19.0);
           float flareTwinkle = 0.72 + 0.28 * sin(uAge * 25.0 + aSeed.y * 42.0);
-          vTwinkle = mix(flareTwinkle, calmTwinkle, smoothstep(0.30, 0.95, gather));
+          vTwinkle = mix(flareTwinkle, calmTwinkle, smoothstep(0.35, 0.95, gather));
           vColor = mix(aBurstColor, aPhotoColor, gather)
-            * (1.0 + 0.20 * arc + 0.08 * hot) * mix(0.52, 1.0, gather) * uGain;
-          vSparkFade = (1.0 - smoothstep(0.06, 0.94, release)) * ignition;
+            * (1.0 + 0.08 * bloom) * mix(0.55, 1.0, gather) * uGain;
+          vSparkFade = 1.0 - smoothstep(0.06, 0.94, release);
 
-          gl_PointSize = uPointSize * uAuraScale * mix(0.86, 1.20, aSeed.y)
-            * (1.0 + 0.20 * arc + 0.08 * hot) * ignition * uPerspScale * uPixelRatio;
+          gl_PointSize = uPointSize * uAuraScale * mix(0.86, 1.16, aSeed.y)
+            * (1.0 + 0.16 * bloom) * uPerspScale * uPixelRatio * uNdcFit;
         }
       `,
       fragmentShader: /* glsl */ `
@@ -669,14 +706,14 @@ export class PhotoFireworks {
           if (vSparkFade <= 0.001) discard;
           vec2 q = gl_PointCoord - 0.5;
           float d = length(q);
-          float glow = exp(-d * d * 7.0) * (1.0 - smoothstep(0.34, 0.50, d));
+          float glow = exp(-d * d * 8.0) * (1.0 - smoothstep(0.34, 0.50, d));
           float mx = max(vColor.r, max(vColor.g, vColor.b));
           float mn = min(vColor.r, min(vColor.g, vColor.b));
           float saturation = mx > 0.001 ? (mx - mn) / mx : 0.0;
           // Let photo colour carry the halo; pale highlights glow only softly.
-          float presence = mix(0.24, 1.0, smoothstep(0.06, 0.34, saturation));
+          float presence = mix(0.06, 0.86, smoothstep(0.22, 0.66, saturation));
           vec3 color = vColor * vTwinkle * presence;
-          gl_FragColor = vec4(color, glow * 0.50 * vSparkFade);
+          gl_FragColor = vec4(color, glow * 0.42 * vSparkFade);
         }
       `,
     });
@@ -730,6 +767,69 @@ export class PhotoFireworks {
     this.renderer.render(this.scene, camera);
   }
 
+  // Screen-space safety net for the world-anchored photo. The picture normally keeps
+  // its true world placement (identity transform); only when the drifting FPV camera
+  // pushes it against a viewport edge do we gently shrink and nudge it back inside a
+  // safe rectangle, with point sizes following the same scale. This keeps the whole
+  // image on screen on tall phone viewports without gluing it to the screen.
+  _computeFraming(camera) {
+    const u = this._photoUniforms;
+    if (!u || !camera) return;
+    camera.updateMatrixWorld(true);
+
+    const safeX = 0.90;
+    const safeTop = this.isMobile ? 0.80 : 0.84;
+    const safeBottom = -0.86;
+    const hw = this._activeHalfW * u.uHalfHeight.value;
+    const hh = this._activeHalfH * u.uHalfHeight.value;
+    const center = u.uCenter.value;
+    const right = u.uRight.value;
+    const up = u.uUp.value;
+    const v = this._frameVec;
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < 4; i++) {
+      const sx = i & 1 ? 1 : -1;
+      const sy = i & 2 ? 1 : -1;
+      v.copy(center)
+        .addScaledVector(right, sx * hw)
+        .addScaledVector(up, sy * hh)
+        .project(camera);
+      if (!Number.isFinite(v.x) || !Number.isFinite(v.y) || Math.abs(v.x) > 8 || Math.abs(v.y) > 8) {
+        // Degenerate pose (photo behind / on the camera plane): fall back to identity.
+        u.uNdcAnchor.value.set(0, 0);
+        u.uNdcTarget.value.set(0, 0);
+        u.uNdcFit.value = 1;
+        return;
+      }
+      if (v.x < minX) minX = v.x;
+      if (v.x > maxX) maxX = v.x;
+      if (v.y < minY) minY = v.y;
+      if (v.y > maxY) maxY = v.y;
+    }
+
+    const width = Math.max(1e-4, maxX - minX);
+    const height = Math.max(1e-4, maxY - minY);
+    const fit = THREE.MathUtils.clamp(
+      Math.min(1, (safeX * 2) / width, (safeTop - safeBottom) / height),
+      0.32,
+      1
+    );
+    const halfW = width * 0.5 * fit;
+    const halfH = height * 0.5 * fit;
+    const cx = (minX + maxX) * 0.5;
+    const cy = (minY + maxY) * 0.5;
+    const tx = THREE.MathUtils.clamp(cx, -safeX + halfW, safeX - halfW);
+    const ty = THREE.MathUtils.clamp(cy, safeBottom + halfH, safeTop - halfH);
+
+    u.uNdcAnchor.value.set(cx, cy);
+    u.uNdcTarget.value.set(tx, ty);
+    u.uNdcFit.value = fit;
+  }
+
   // Compile the star programs and allocate their GPU buffers during page start-up,
   // while the layer is still hidden, instead of hitching the first rocket's burst.
   _warmUp() {
@@ -749,6 +849,9 @@ export class PhotoFireworks {
       u.uRight.value.set(1, 0, 0);
       u.uUp.value.set(0, 1, 0);
       u.uHalfHeight.value = 95;
+      u.uNdcAnchor.value.set(0, 0);
+      u.uNdcTarget.value.set(0, 0);
+      u.uNdcFit.value = 1;
       u.uPerspScale.value = 1;
       u.uPointSize.value = 4;
       u.uGain.value = 1.0;
@@ -847,8 +950,11 @@ export class PhotoFireworks {
     const { width, height } = this._viewport;
     // Deliberately smaller than the old full-screen album: the flight scene, bay and
     // horizon stay visible around the photo, making the image feel like a firework.
-    const maxW = width * (this.isMobile ? 0.84 : 0.56);
-    const maxH = height * (this.isMobile ? 0.46 : 0.62);
+    // Phones get a little extra margin: the world-anchored photo grows as the drone
+    // flies toward it, so the base footprint must leave room for that perspective
+    // push without clipping the picture at the screen edge.
+    const maxW = width * (this.isMobile ? 0.72 : 0.56);
+    const maxH = height * (this.isMobile ? 0.42 : 0.62);
     let w = Math.min(maxW, maxH * aspect);
     let h = w / Math.max(aspect, 0.01);
     if (h > maxH) {
@@ -873,17 +979,15 @@ export class PhotoFireworks {
       const photo = this._photos[i];
       const rect = this._fitPhotoRect(photo.aspect);
       const positions = new Float32Array(N * 2);
-      const offset = this._slotOffsets[i] ?? 0;
       for (let k = 0; k < N; k++) {
-        const j = (k + offset) % N;
-        positions[k * 2] = (this._r2u[j] - 0.5) * rect.widthUnits;
-        positions[k * 2 + 1] = (0.5 - this._r2v[j]) * rect.heightUnits;
+        positions[k * 2] = (photo.us[k] - 0.5) * rect.widthUnits;
+        positions[k * 2 + 1] = (0.5 - photo.vs[k]) * rect.heightUnits;
       }
       const spacing = Math.sqrt(Math.max(1, rect.widthPx * rect.heightPx) / N);
       targets.push({
         positions,
         colors: photo.colors,
-        pointSize: Math.min(6.4, Math.max(2.8, spacing * 1.62)),
+        pointSize: Math.min(5.0, Math.max(2.6, spacing * 1.05)),
         rect,
       });
     }
@@ -891,7 +995,7 @@ export class PhotoFireworks {
     this._layout = { width, height, aspect: width / height };
   }
 
-  // Copy one photo's sampled targets and a freshly generated hot burst palette
+  // Copy one photo's sampled targets and a freshly generated cool burst palette
   // into the particle buffers. Called once per photo, at its burst instant.
   _prepareBurst(slot) {
     const target = this._targets[slot];
@@ -908,17 +1012,17 @@ export class PhotoFireworks {
     for (let k = 0; k < N; k++) {
       const pick = rng();
       let pal;
-      if (pick < 0.14) pal = BURST_PALETTE[0];
-      else if (pick < 0.38) pal = BURST_PALETTE[1];
-      else if (pick < 0.58) pal = BURST_PALETTE[2];
-      else if (pick < 0.72) pal = BURST_PALETTE[3];
+      if (pick < 0.18) pal = BURST_PALETTE[0];
+      else if (pick < 0.40) pal = BURST_PALETTE[1];
+      else if (pick < 0.56) pal = BURST_PALETTE[2];
+      else if (pick < 0.70) pal = BURST_PALETTE[3];
       else if (pick < 0.86) pal = BURST_PALETTE[4];
       else pal = BURST_PALETTE[5];
 
-      // Tint the hot sparks slightly with each particle's eventual photo colour so
+      // Tint the cold sparks slightly with each particle's eventual photo colour so
       // the transition from firework colours into the image feels continuous.
-      const tint = 0.16 + 0.10 * rng();
-      const brightness = 0.82 + 0.14 * rng();
+      const tint = 0.10 + 0.10 * rng();
+      const brightness = 0.84 + 0.12 * rng();
       const pr = clamp01(target.colors[k * 3] * 1.35);
       const pg = clamp01(target.colors[k * 3 + 1] * 1.35);
       const pb = clamp01(target.colors[k * 3 + 2] * 1.35);
@@ -949,6 +1053,8 @@ export class PhotoFireworks {
     this._attrTarget.needsUpdate = true;
     this._attrPhotoColor.needsUpdate = true;
     this._photoUniforms.uPointSize.value = target.pointSize;
+    this._activeHalfW = target.rect.widthUnits * 0.5;
+    this._activeHalfH = target.rect.heightUnits * 0.5;
   }
 
   // -------------------------------------------------------------------------
@@ -986,20 +1092,21 @@ export class PhotoFireworks {
 
   _applySources(sources) {
     const slots = Array.from({ length: SLOT_COUNT }, (_, i) => sources[i % sources.length]);
-    const photos = slots.map((src, slot) => this._samplePhoto(src, this._slotOffsets[slot]));
+    const photos = slots.map((src, slot) => this._samplePhoto(src, slot));
     this._photos = photos;
     this.ready = true;
     if (this._viewport) this._rebuildLayout();
     if (this.isActive) this._refreshActiveTargets();
   }
 
-  _edgeFade(u, v) {
-    const edge = Math.min(u, 1 - u, v, 1 - v);
-    const e = smooth01(edge / 0.075);
-    return 0.28 + 0.72 * e;
+  _edgeFade(u, v, keep = 0) {
+    const d = Math.min(u, 1 - u, v, 1 - v);
+    const subjectFade = 0.28 + 0.72 * smooth01(d / 0.07);
+    const dustFade = 0.04 + 0.96 * smooth01(d / 0.16);
+    return dustFade + (subjectFade - dustFade) * clamp01(keep);
   }
 
-  _samplePhoto(src, offset) {
+  _samplePhoto(src, slot = 0) {
     const source = src.source || src;
     const width = Math.max(1, src.width || src.naturalWidth || source.width || 1);
     const height = Math.max(1, src.height || src.naturalHeight || source.height || 1);
@@ -1007,6 +1114,8 @@ export class PhotoFireworks {
     const scale = Math.min(1, SAMPLE_SIDE / Math.max(width, height));
     const sw = Math.max(2, Math.round(width * scale));
     const sh = Math.max(2, Math.round(height * scale));
+    const maxX = sw - 1;
+    const maxY = sh - 1;
 
     const canvas = document.createElement('canvas');
     canvas.width = sw;
@@ -1017,16 +1126,133 @@ export class PhotoFireworks {
     ctx.drawImage(source, 0, 0, width, height, 0, 0, sw, sh);
     const data = ctx.getImageData(0, 0, sw, sh).data;
 
+    // ----- Content-aware importance map -----
+    // Coloured surfaces, detailed edges and dark features are what make a photo
+    // readable. The weight is deliberately NOT saturated: an edge pixel is several
+    // times more likely to receive a star than a flat interior pixel, so eyes, hands
+    // and silhouettes get traced clearly while broad fills stay sparse. The pale
+    // backdrop keeps only a tiny floor, most of it hugging the subject as soft dust.
+    const count = sw * sh;
+    const lum = new Float32Array(count);
+    const sat = new Float32Array(count);
+    const white = new Float32Array(count);
+    const alpha = new Float32Array(count);
+    let chromaSum = 0;
+    for (let i = 0, j = 0; i < count; i++, j += 4) {
+      const a = data[j + 3] / 255;
+      const rr = (data[j] / 255) * a;
+      const gg = (data[j + 1] / 255) * a;
+      const bb = (data[j + 2] / 255) * a;
+      const l = 0.2126 * rr + 0.7152 * gg + 0.0722 * bb;
+      const mx = Math.max(rr, gg, bb);
+      const mn = Math.min(rr, gg, bb);
+      const s = mx > 0.001 ? (mx - mn) / mx : 0;
+      lum[i] = l;
+      sat[i] = s;
+      alpha[i] = a;
+      white[i] = smooth01((l - 0.70) / 0.24) * (1 - smooth01((s - 0.06) / 0.22));
+      chromaSum += mx - mn;
+    }
+    const hasColor = chromaSum / count > 0.085;
+
+    // Trim solid-black / transparent strips hugging the source rectangle. A stray
+    // dark border would otherwise create a huge artificial edge and light up as a
+    // straight line of stars along the picture's edge.
+    const colIsBlank = (x) => {
+      let sum = 0;
+      for (let y = 0; y < sh; y++) sum += alpha[y * sw + x] < 0.5 ? 0 : lum[y * sw + x];
+      return sum / sh < 0.25;
+    };
+    const rowIsBlank = (y) => {
+      let sum = 0;
+      for (let x = 0; x < sw; x++) sum += alpha[y * sw + x] < 0.5 ? 0 : lum[y * sw + x];
+      return sum / sw < 0.25;
+    };
+    let trimL = 0;
+    while (trimL < 16 && trimL < sw * 0.08 && colIsBlank(trimL)) trimL++;
+    let trimR = 0;
+    while (trimR < 16 && trimR < sw * 0.08 && colIsBlank(sw - 1 - trimR)) trimR++;
+    let trimT = 0;
+    while (trimT < 16 && trimT < sh * 0.08 && rowIsBlank(trimT)) trimT++;
+    let trimB = 0;
+    while (trimB < 16 && trimB < sh * 0.08 && rowIsBlank(sh - 1 - trimB)) trimB++;
+    if (trimL || trimR || trimT || trimB) {
+      for (let y = 0; y < sh; y++) {
+        for (let x = 0; x < sw; x++) {
+          if (x < trimL || x >= sw - trimR || y < trimT || y >= sh - trimB) {
+            alpha[y * sw + x] = 0;
+          }
+        }
+      }
+    }
+
+    const rawWeight = new Float32Array(count);
+    for (let y = 0; y < sh; y++) {
+      const row = y * sw;
+      const rowUp = Math.max(0, y - 1) * sw;
+      const rowDown = Math.min(sh - 1, y + 1) * sw;
+      for (let x = 0; x < sw; x++) {
+        const i = row + x;
+        if (
+          alpha[i] < 0.5 ||
+          x < trimL ||
+          x >= sw - trimR ||
+          y < trimT ||
+          y >= sh - trimB
+        ) {
+          rawWeight[i] = 0;
+          continue;
+        }
+        const xm = x > 0 ? x - 1 : x;
+        const xp = x < sw - 1 ? x + 1 : x;
+        const gx = Math.abs(lum[row + xp] - lum[row + xm]);
+        const gy = Math.abs(lum[rowDown + x] - lum[rowUp + x]);
+        // Never let the artificial luminance step at the very image border act as
+        // detail (it would draw a straight row of stars along the frame).
+        const border = x < 2 || x >= sw - 2 || y < 2 || y >= sh - 2;
+        const edge = border ? 0 : clamp01((gx + gy) * 1.7);
+        const shadow = smooth01((0.50 - lum[i]) / 0.38);
+        let w = 0.05 + sat[i] * 0.52 + edge * 1.9 + shadow * 0.42;
+        w *= 1 - white[i] * 0.92;
+        rawWeight[i] = w;
+      }
+    }
+    // Blurring lifts low-saturation interiors (cream bellies, pale clothes inside the
+    // silhouette) from their coloured surroundings while leaving the far backdrop low.
+    const blurred = boxBlur(
+      rawWeight,
+      sw,
+      sh,
+      Math.max(2, Math.round(Math.max(sw, sh) / 34))
+    );
+    const acceptance = new Float32Array(count);
+    let maxAccept = 0.0001;
+    for (let i = 0; i < count; i++) {
+      const total = alpha[i] < 0.5 ? 0 : rawWeight[i] + blurred[i] * 0.42;
+      acceptance[i] = total;
+      if (total > maxAccept) maxAccept = total;
+    }
+    for (let i = 0; i < count; i++) acceptance[i] = clamp01(acceptance[i] / maxAccept);
+
+    // ----- Low-discrepancy, importance-weighted star sampling -----
+    // Candidates are evenly spread over the whole photo, then accepted in proportion
+    // to the weight map. A small floor keeps a faint cool-dust halo in pale photos.
     const N = this._particleCount;
     const colors = new Float32Array(N * 3);
-    const maxX = sw - 1;
-    const maxY = sh - 1;
-    let chromaSum = 0;
+    const us = new Float32Array(N);
+    const vs = new Float32Array(N);
+    const rng = mulberry32((0x2027c0de ^ (slot * 0x9e3779b1)) >>> 0);
+    const seqBase = slot * 8191;
+    const maxCandidates = N * 30;
+    let accepted = 0;
+    let candidate = 0;
 
-    for (let k = 0; k < N; k++) {
-      const j = (k + offset) % N;
-      const u = this._r2u[j];
-      const v = this._r2v[j];
+    while (accepted < N) {
+      const seq = candidate + seqBase;
+      const force = candidate >= maxCandidates;
+      candidate++;
+      const u = (0.5 + R2_A1 * seq) % 1;
+      const v = (0.5 + R2_A2 * seq) % 1;
       const fx = u * maxX;
       const fy = v * maxY;
       const x0 = Math.floor(fx);
@@ -1035,46 +1261,57 @@ export class PhotoFireworks {
       const y1 = Math.min(maxY, y0 + 1);
       const tx = fx - x0;
       const ty = fy - y0;
-
-      const i00 = (y0 * sw + x0) * 4;
-      const i10 = (y0 * sw + x1) * 4;
-      const i01 = (y1 * sw + x0) * 4;
-      const i11 = (y1 * sw + x1) * 4;
       const w00 = (1 - tx) * (1 - ty);
       const w10 = tx * (1 - ty);
       const w01 = (1 - tx) * ty;
       const w11 = tx * ty;
 
-      let r = (data[i00] * w00 + data[i10] * w10 + data[i01] * w01 + data[i11] * w11) / 255;
-      let g = (data[i00 + 1] * w00 + data[i10 + 1] * w10 + data[i01 + 1] * w01 + data[i11 + 1] * w11) / 255;
-      let b = (data[i00 + 2] * w00 + data[i10 + 2] * w10 + data[i01 + 2] * w01 + data[i11 + 2] * w11) / 255;
-      const a = (data[i00 + 3] * w00 + data[i10 + 3] * w10 + data[i01 + 3] * w01 + data[i11 + 3] * w11) / 255;
+      const a00 = acceptance[y0 * sw + x0];
+      const a10 = acceptance[y0 * sw + x1];
+      const a01 = acceptance[y1 * sw + x0];
+      const a11 = acceptance[y1 * sw + x1];
+      const accept = a00 * w00 + a10 * w10 + a01 * w01 + a11 * w11;
+      if (!force && rng() >= accept) continue;
+
+      const i00 = (y0 * sw + x0) * 4;
+      const i10 = (y0 * sw + x1) * 4;
+      const i01 = (y1 * sw + x0) * 4;
+      const i11 = (y1 * sw + x1) * 4;
+      const a =
+        (data[i00 + 3] * w00 + data[i10 + 3] * w10 + data[i01 + 3] * w01 + data[i11 + 3] * w11) /
+        255;
+      let r =
+        (data[i00] * w00 + data[i10] * w10 + data[i01] * w01 + data[i11] * w11) / 255;
+      let g =
+        (data[i00 + 1] * w00 + data[i10 + 1] * w10 + data[i01 + 1] * w01 + data[i11 + 1] * w11) /
+        255;
+      let b =
+        (data[i00 + 2] * w00 + data[i10 + 2] * w10 + data[i01 + 2] * w01 + data[i11 + 2] * w11) /
+        255;
       r *= a;
       g *= a;
       b *= a;
-
-      // A little chroma lift keeps small coloured details from washing into the star halo.
+      // A little chroma lift keeps small coloured details from washing into the halo.
       const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      const sat = 1.1;
-      r = clamp01(luma + (r - luma) * sat);
-      g = clamp01(luma + (g - luma) * sat);
-      b = clamp01(luma + (b - luma) * sat);
+      const satLift = 1.14;
+      r = clamp01(luma + (r - luma) * satLift);
+      g = clamp01(luma + (g - luma) * satLift);
+      b = clamp01(luma + (b - luma) * satLift);
 
-      chromaSum += Math.max(r, g, b) - Math.min(r, g, b);
+      const k = accepted++;
       colors[k * 3] = r;
       colors[k * 3 + 1] = g;
       colors[k * 3 + 2] = b;
+      us[k] = u;
+      vs[k] = v;
     }
 
-    // Paper-white backgrounds would otherwise become a loud dotted rectangle. On
-    // colour photos, let low-saturation highlights recede into cool star dust so the
-    // coloured subject reads clearly; monochrome photos only get a light treatment.
-    const hasColor = chromaSum / N > 0.09;
-    // Over the live night scene, let pale backdrops recede a little further into
-    // cool star dust than the old full-screen album did, so coloured subjects read
-    // clearly while the photo still keeps its whole rectangular composition.
-    const highlightDim = hasColor ? 0.62 : 0.3;
-    const highlightCool = hasColor ? 0.42 : 0.25;
+    // ----- Cool grade -----
+    // Pale, low-chroma pixels fall into cold blue star dust; saturated subject pixels
+    // keep most of their hue while a mild white-balance shift cools the whole photo.
+    const highlightDim = hasColor ? 0.58 : 0.36;
+    const highlightCool = hasColor ? 0.64 : 0.46;
+    let dust = 0;
     for (let k = 0; k < N; k++) {
       let r = colors[k * 3];
       let g = colors[k * 3 + 1];
@@ -1083,21 +1320,37 @@ export class PhotoFireworks {
       const mx = Math.max(r, g, b);
       const mn = Math.min(r, g, b);
       const s = mx > 0.001 ? (mx - mn) / mx : 0;
-      const whiteMask =
-        smooth01((luma - 0.7) / 0.26) * (1 - smooth01((s - 0.055) / 0.22));
+      const whiteMask = smooth01((luma - 0.70) / 0.26) * (1 - smooth01((s - 0.055) / 0.22));
       const dim = 1 - highlightDim * whiteMask;
       const cool = whiteMask * highlightCool;
-      r = (r * (1 - cool) + 0.78 * luma * cool) * dim;
-      g = (g * (1 - cool) + 0.88 * luma * cool) * dim;
+      r = (r * (1 - cool) + 0.47 * luma * cool) * dim;
+      g = (g * (1 - cool) + 0.68 * luma * cool) * dim;
       b = (b * (1 - cool) + 1.0 * luma * cool) * dim;
 
-      const j = (k + offset) % N;
-      const edge = this._edgeFade(this._r2u[j], this._r2v[j]);
+      const subject = smooth01((s - 0.26) / 0.44);
+      const coolAmt = 1 - 0.45 * subject;
+      r = clamp01(r * (1 - 0.07 * coolAmt));
+      g = clamp01(g * (1 - 0.015 * coolAmt));
+      b = clamp01(b * (1 + 0.10 * coolAmt) + 0.012 * coolAmt);
+
+      // Pure black features (pupils, open mouths) would otherwise read as empty holes
+      // in a screen-blended night scene. A restrained deep-indigo floor keeps eyes
+      // and expressions visible as dark stars rather than deleting them.
+      const gradedLuma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const dark = 1 - smooth01(gradedLuma / 0.24);
+      r += dark * 0.10;
+      g += dark * 0.16;
+      b += dark * 0.30;
+
+      // Feather only the pale backdrop; coloured and dark features stay full strength
+      // all the way to the frame edge, so a face touching the border is not erased.
+      const edge = this._edgeFade(us[k], vs[k], 1 - whiteMask);
       colors[k * 3] = clamp01(r * edge);
       colors[k * 3 + 1] = clamp01(g * edge);
       colors[k * 3 + 2] = clamp01(b * edge);
+      if (whiteMask > 0.5) dust++;
     }
 
-    return { colors, aspect };
+    return { colors, aspect, us, vs, dust };
   }
 }
