@@ -41,6 +41,11 @@ const LOOP_RETURN_START = FINALE_START + 3.5;
 const FINALE_PLAN_START = 52.5;
 const FINALE_BEAT_MAX_SHIFT = 0.65;
 const FINALE_BEAT_FALLBACK_SHIFT = 0.396;
+// Countdown camera hand-over: begin easing toward the `2027` framing just after
+// the finale beat plan is prepared, and arrive with a short settle margin before
+// numeral 5. Both ends are eased, so the cruise never snaps into the fixed view.
+const COUNTDOWN_CAMERA_START = FINALE_PLAN_START + 0.05;
+const COUNTDOWN_CAMERA_LOCK_LEAD = 0.25;
 
 // Original choreography timing (legacy seconds) mapped onto the new 65s timeline:
 // pre-finale 0–24.25s -> 0–59.0s; finale 24.25–30.025s -> 59.0–65.0s.
@@ -425,8 +430,14 @@ export class FPVDroneDirector {
     const adaptiveScale = THREE.MathUtils.clamp(Math.min(scaleByW, scaleByH), 0.50, 1.80);
 
     const origin = this.camera.position.clone();
-    const center = origin.clone().addScaledVector(horizFwd, dist);
-    center.y = Math.max(origin.y + 10, 34);
+    // Scheduled `2027` inherits the countdown's planned sky anchor so the
+    // hand-over from the countdown framing to the finale causes no jump. Manual
+    // triggers (button / 2 key) keep the original camera-forward placement.
+    const plannedCenter = !isManual && this._finalePlanReady ? this._getCountdownCenter() : null;
+    const center = plannedCenter
+      ? plannedCenter.clone()
+      : origin.clone().addScaledVector(horizFwd, dist);
+    if (!plannedCenter) center.y = Math.max(origin.y + 10, 34);
     this.finaleAnchor = center.clone();
     this.finaleBasis = { origin, fwd: horizFwd.clone(), right: horizRight.clone(), up: this._up.clone() };
     if (isManual) this.manual2027Timer = 5.2;
@@ -923,6 +934,29 @@ export class FPVDroneDirector {
         this.finaleBasis = null;
       }
 
+      // Smoothly hand the camera over to the same fixed forward framing used by
+      // `2027`: aim at the planned sky anchor, level the horizon and fade out
+      // manual look/steer. It settles before numeral 5, then holds through the
+      // countdown and hands over to the finale at the exact same anchor.
+      const countdownCamEnd = 54.0 + this._finaleShift - COUNTDOWN_CAMERA_LOCK_LEAD;
+      const countdownCameraActive =
+        this.mode === 'cruise' &&
+        this._finalePlanReady &&
+        this.manual2027Timer <= 0 &&
+        !this.finaleAnchor &&
+        this.loopTime >= FINALE_PLAN_START;
+      const countdownLockP =
+        countdownCameraActive && this.loopTime >= COUNTDOWN_CAMERA_START
+          ? smootherstep(
+              THREE.MathUtils.clamp(
+                (this.loopTime - COUNTDOWN_CAMERA_START) /
+                  Math.max(0.25, countdownCamEnd - COUNTDOWN_CAMERA_START),
+                0,
+                1
+              )
+            )
+          : 0;
+
       const pose = this.getChoreographedPoseAt(this.loopTime);
 
       let desiredPos;
@@ -939,15 +973,25 @@ export class FPVDroneDirector {
         desiredPos.y += this.steerY * 3.5;
       }
 
-      const desiredLook = isFinale && this.finaleAnchor
-        ? this.finaleAnchor.clone().add(new THREE.Vector3(0, -14.0, 0))
-        : desiredPos
-            .clone()
-            .addScaledVector(pose.gazeFwd, 120)
-            .addScaledVector(pose.gazeRight, this.steerX * 9.0)
-            .addScaledVector(pose.gazeUp, this.steerY * 6.5);
+      let desiredLook;
+      if (isFinale && this.finaleAnchor) {
+        desiredLook = this.finaleAnchor.clone().add(new THREE.Vector3(0, -14.0, 0));
+      } else {
+        desiredLook = desiredPos
+          .clone()
+          .addScaledVector(pose.gazeFwd, 120)
+          .addScaledVector(pose.gazeRight, this.steerX * 9.0)
+          .addScaledVector(pose.gazeUp, this.steerY * 6.5);
+      }
 
-      const desiredRoll = isFinale ? shakeRoll : pose.choreoRoll - this.steerX * 0.12 + this.rollKick + shakeRoll;
+      if (countdownLockP > 0) {
+        desiredPos.lerp(pose.pos, countdownLockP);
+        const countdownLook = this._getCountdownCenter().clone().add(new THREE.Vector3(0, -14.0, 0));
+        desiredLook.lerp(countdownLook, countdownLockP);
+      }
+
+      const normalRoll = pose.choreoRoll - this.steerX * 0.12 + this.rollKick + shakeRoll;
+      const desiredRoll = isFinale ? shakeRoll : THREE.MathUtils.lerp(normalRoll, shakeRoll, countdownLockP);
       const slowFovPull = this.inVocalSlowMo || brake ? -5.0 : 0;
       const desiredFov = (turbo ? 85 : pose.baseFov) + this.fovKick + slowFovPull;
       let finalRoll = desiredRoll;
@@ -984,7 +1028,7 @@ export class FPVDroneDirector {
       this._q.setFromRotationMatrix(this._mat);
       this.camera.quaternion.copy(this._q);
 
-      const lookBlend = isFinale ? loopReturnP : 1;
+      const lookBlend = isFinale ? loopReturnP : 1 - countdownLockP;
       const applyLookYaw = this.lookYawOffset * lookBlend;
       const applyLookPitch = this.lookPitchOffset * lookBlend;
       if (Math.abs(applyLookYaw) > 0.002 || Math.abs(applyLookPitch) > 0.002) {
