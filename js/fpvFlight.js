@@ -7,8 +7,9 @@ import { WATER_Y } from './skyHorizon.js';
 //   2) `8.27s -> 17.03s`: Wide Sideways Harbor Crab-Orbit (侧飞横移环绕海湾与跨海大桥!)
 //   3) `17.03s -> 26.28s`: Thrilling Dive-Swoop & Silky Shoulder Look-Back (俯冲掠过 + 丝滑回眸扫视!)
 //   4) `26.28s -> 38.20s`: High Panoramic Harbor Overlook -> Weightless Vocal Slow-Mo Float (高空俯瞰全湾 -> 慢放悬停!)
-//   5) `38.20s -> 59.00s`: Starry Sky Cruise (the photo montage segment is temporarily disabled),
-//      with a one-per-second 5 -> 4 -> 3 -> 2 -> 1 spark-numeral countdown (nominal 54.00–59.00s)
+//   5) `38.20s -> 59.00s`: Starry Sky Cruise, opening with the firework-free starlight
+//      photo album (~38.06 -> 47.72s), then the fourth fly-through crown and a one-per-second
+//      5 -> 4 -> 3 -> 2 -> 1 spark-numeral countdown (nominal 54.00–59.00s)
 //   6) `59.00s -> 65.00s`: Bold Heiti `2027` Climax framed by layered flanking & skyline fireworks
 //      (celebratory & abundant, NEVER blocking `2027`!) fading gracefully into warm falling embers!
 //      In the last ~2.5s the camera eases from the 2027 display back to the opening
@@ -72,7 +73,7 @@ const FPV_WAYPOINTS = [
   new THREE.Vector3(76, -4, -108),    // 0.33 Exhilarating low dive past the golden crown!
   new THREE.Vector3(-26, 36, -156),   // 0.44 Climbing sweep with silky shoulder look-back!
   new THREE.Vector3(-118, 66, -86),   // 0.55 High panoramic bird's-eye overlook across the entire glowing harbor!
-  new THREE.Vector3(-114, 46, 36),    // 0.68 Starry sky cruise (former photo montage window, now photo-free)
+  new THREE.Vector3(-114, 46, 36),    // 0.68 Starry sky cruise / starlight photo album window
   new THREE.Vector3(-46, 34, 142),    // 0.80 Sweeping smoothly back toward open harbor & bridge
   new THREE.Vector3(0, 28, 186),      // 0.90 Poised level glide watching 4 beams -> GIANT BOLD HEITI `2027`!
 ];
@@ -94,7 +95,8 @@ function bell(t, a, b, c, d) {
 
 // CAMERA-RELATIVE CHOREOGRAPHED TIMELINE CUES (`dist`, `lat`, `up` are in the camera view frame at cue time;
 // nominal timings are fixed seconds in the 65s show. The four flyThroughCrown cues are re-timed to a nearby
-// strong BGM beat at launch; all other cues keep their authored times.)
+// strong BGM beat at launch; all other cues keep their authored times. While the starlight photo album
+// is active, its cue filter skips the five ambient cues at 38.22–47.49s so the photos stay firework-free.)
 // Guarantees 100% composed, un-clipped framing across EVERY camera angle change + rich finale celebration around `2027`!
 const TIMELINE_CUES = [
   {at: 1.07,flight: 0.42,dist: 126,lat: -42,up: 12,type: 'chrysanthemum',pal: 'crimsonGold',scale: 1.3,startShift: -14,far: {dist: 280,lat: 70,up: 30,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.66}},
@@ -211,6 +213,9 @@ export class FPVDroneDirector {
     this.manual2027Timer = 0;
     this.flythroughBeatResolver = null;
     this.finaleBeatResolver = null;
+    // Optional per-cue gate (e.g. the starlight photo album skips ambient cues in
+    // its firework-free window). Cues are marked as fired either way.
+    this.cueFilter = null;
     this._finalePlanReady = false;
     this._finaleShift = 0;
     this.lastFinalePlan = null;
@@ -457,6 +462,10 @@ export class FPVDroneDirector {
   // Signature: (cue, loopTimeAtLaunch) -> { at: actualVisualDetonationTime } | null.
   setFlythroughBeatResolver(resolver) {
     this.flythroughBeatResolver = typeof resolver === 'function' ? resolver : null;
+  }
+
+  setCueFilter(filter) {
+    this.cueFilter = typeof filter === 'function' ? filter : null;
   }
 
   // Optional audio-clock resolver for the countdown + `2027` block.
@@ -848,6 +857,7 @@ export class FPVDroneDirector {
           this.firedInCycle.add(idx);
         } else if (c.launchT <= this.loopTime && c.at > this.loopTime) {
           this.firedInCycle.add(idx);
+          if (this.cueFilter && this.cueFilter(c)) return;
           const rem = Math.max(0.10, c.at - this.loopTime);
           this._launchCueWithBeatSync(c, rem);
         }
@@ -1058,6 +1068,7 @@ export class FPVDroneDirector {
       const c = this.cues[i];
       if (!this.firedInCycle.has(i) && this.loopTime >= c.launchT && (this.loopTime - c.launchT < 0.40 || this.prevLoopTime <= c.launchT)) {
         this.firedInCycle.add(i);
+        if (this.cueFilter && this.cueFilter(c)) continue;
         this._launchCueWithBeatSync(c);
       }
     }

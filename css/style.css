@@ -42,25 +42,7 @@ body {
   cursor: crosshair;
 }
 
-/* A+B Cinema Fusion during montage: keep 3D fireworks RAZOR-SHARP (ZERO blur!) & screen-blend them over the
-   same-photo dark ambient wash OUTSIDE the solid rounded film card, with zero washout bleeding onto the photo! */
-body.montage-mode #stage {
-  mix-blend-mode: screen;
-  opacity: 0.92;
-  filter: contrast(1.10) saturate(1.24);
-  pointer-events: none;
-  -webkit-mask-image: radial-gradient(ellipse 25% 46% at 50% 48%, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, 0.50) 78%, #000 100%);
-  mask-image: radial-gradient(ellipse 25% 46% at 50% 48%, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, 0.50) 78%, #000 100%);
-}
-
-/* Silent Auto-FPS Tiers (activated ONLY when a real device drops sustained FPS — fast GPUs stay 100% MAX cinema!) */
-body.perf-tier-2.montage-mode #stage {
-  opacity: 0.78;
-}
-body.perf-tier-3.montage-mode #stage {
-  opacity: 0.65;
-  filter: none;
-}
+/* Silent Auto-FPS tiers: let low-power devices skip expensive backdrop blur. */
 body.perf-tier-3 #gesture-pip,
 body.perf-tier-3 #gesture-guide {
   backdrop-filter: none;
@@ -68,304 +50,100 @@ body.perf-tier-3 #gesture-guide {
   background: rgba(6, 8, 15, 0.88);
 }
 
-/* ======================== A+B CINEMA FUSION PHOTO MONTAGE ======================== */
-/* Layer B: Same-photo ultra-dark atmospheric blurred fill -> kills harsh color clash with bright daylight portraits! */
-#montage-backdrop {
+/* ======================== STARLIGHT PHOTO ALBUM ======================== */
+/* The chapter is a self-contained full-screen WebGL canvas. The live 3D stage keeps
+   advancing underneath but is not composited while the album is fully opaque. */
+#star-album {
   position: fixed;
   inset: 0;
-  z-index: 1;
+  z-index: 6;
   overflow: hidden;
-  background: #020308;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-#montage-backdrop.active {
-  opacity: 1;
-  transition: opacity 0.16s ease;
-}
-
-#montage-bg-stack {
-  position: absolute;
-  inset: -48px;
-}
-
-.montage-bg-img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 35%;
-  transform: scale(1.14);
-  filter: blur(36px) brightness(0.28) saturate(1.18) contrast(1.08);
+  background: #02030a;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.28s ease;
+  pointer-events: none;
 }
-
-.montage-bg-img.is-current {
-  opacity: 1;
+#star-album.is-visible {
   visibility: visible;
+  pointer-events: auto;
 }
-
-.montage-bg-scrim {
+#star-album-canvas {
   position: absolute;
   inset: 0;
-  background: rgba(2, 3, 9, 0.24);
-  pointer-events: none;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: default;
 }
-
-/* Layer A: Crisp editorial dark-glass film card with delicate warm hairline border & cut-synced 3D tilt! */
-#photo-montage {
+.star-album-caption {
   position: fixed;
-  inset: 0;
+  top: max(24px, env(safe-area-inset-top));
+  left: max(28px, env(safe-area-inset-left));
   z-index: 2;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding-bottom: 24px;
-  background: transparent;
-  perspective: 1150px;
-  overflow: hidden;
-  opacity: 0;
+  flex-direction: column;
+  gap: 5px;
   pointer-events: none;
-  transition: opacity 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+  text-shadow: 0 2px 18px rgba(1, 3, 10, 0.95);
+}
+.star-album-kicker {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  color: rgba(255, 224, 163, 0.58);
+}
+.star-album-title {
+  font-family: var(--serif);
+  font-size: clamp(22px, 2.6vw, 34px);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: 0.14em;
+  color: rgba(255, 248, 236, 0.92);
+}
+.star-album-index {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: rgba(255, 239, 213, 0.64);
+}
+#star-album-current {
+  color: rgba(255, 231, 190, 0.96);
+}
+.star-album-slash {
+  color: rgba(255, 224, 163, 0.36);
+}
+body.pure-mode .star-album-caption {
+  opacity: 0;
+}
+/* Manual fire buttons visually step aside while the photo chapter owns the sky. */
+body.star-album-mode #btn-salvo,
+body.star-album-mode #btn-2027 {
+  opacity: 0.28;
+  pointer-events: none;
 }
 
-#photo-montage.active {
-  opacity: 1;
-  transition: opacity 0.08s ease;
-}
-
-.montage-frame {
-  position: relative;
-  aspect-ratio: 4 / 3;
-  height: min(68vh, 52vw);
-  width: auto;
-  max-width: 90vw;
-  max-height: 74vh;
-  padding: 6px;
-  border-radius: 12px;
-  background: rgba(10, 11, 16, 0.95);
-  border: 1px solid rgba(255, 240, 212, 0.42);
-  box-shadow:
-    0 32px 86px rgba(0, 0, 0, 0.86),
-    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
-    0 0 42px rgba(255, 206, 128, 0.18);
-  transform-style: preserve-3d;
-  will-change: transform, opacity;
-  transform: translate3d(0, 0, 0);
-}
-
-/* Automatically adapts editorial film card to 3:4 portrait when >=50% photos are portrait */
-@media (min-width: 761px) {
-  #photo-montage.is-portrait-set .montage-frame {
-    aspect-ratio: 3 / 4;
-    height: min(70vh, 92vw);
+@media (max-width: 760px) {
+  .star-album-caption {
+    top: max(16px, env(safe-area-inset-top));
+    left: max(16px, env(safe-area-inset-left));
+    gap: 3px;
+  }
+  .star-album-kicker {
+    font-size: 8.5px;
+    letter-spacing: 0.24em;
+  }
+  .star-album-title {
+    font-size: 22px;
+  }
+  .star-album-index {
+    font-size: 10px;
   }
 }
 
-/* Subtle 3D tilt/sway animations synced to the photo cut timeline (tactile floating film prints!) */
-.card-tilt-c { animation: cardTiltC 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.card-tilt-l { animation: cardTiltL 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.card-tilt-r { animation: cardTiltR 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.card-tilt-punch { animation: cardTiltPunch 0.48s cubic-bezier(0.12, 1, 0.24, 1) forwards; }
-.card-tilt-final { animation: cardTiltFinal 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-
-@keyframes cardTiltC {
-  0% { transform: scale(0.95) translateY(8px) rotateX(4deg) rotateZ(0deg); }
-  100% { transform: scale(1.0) translateY(-2px) rotateX(0deg) rotateZ(0deg); }
-}
-@keyframes cardTiltL {
-  0% { transform: scale(0.95) translateX(-14px) rotateY(9deg) rotateZ(-2.8deg); }
-  100% { transform: scale(1.0) translateX(0px) rotateY(4.5deg) rotateZ(-1.6deg); }
-}
-@keyframes cardTiltR {
-  0% { transform: scale(0.95) translateX(14px) rotateY(-9deg) rotateZ(2.8deg); }
-  100% { transform: scale(1.0) translateX(0px) rotateY(-4.5deg) rotateZ(1.6deg); }
-}
-@keyframes cardTiltPunch {
-  0% { transform: scale(1.055) translateZ(16px) rotateX(-3deg) rotateZ(0.8deg); }
-  100% { transform: scale(1.0) translateZ(0px) rotateX(0deg) rotateZ(0deg); }
-}
-@keyframes cardTiltFinal {
-  0% { transform: scale(1.03) rotateZ(-0.4deg); filter: blur(0px); opacity: 1; }
-  45% { transform: scale(1.05) rotateZ(0deg); filter: blur(1px); opacity: 0.94; }
-  100% { transform: scale(1.26) translateZ(80px); filter: blur(14px); opacity: 0; }
-}
-
-.montage-window {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  border-radius: 7px;
-  overflow: hidden;
-  background: #07080d;
-}
-
-#montage-embers {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  pointer-events: none;
-  mix-blend-mode: screen;
-  z-index: 4;
-}
-
-#montage-stack {
-  position: absolute;
-  inset: 0;
-}
-
-/* Harmonized cinema film color-grade: solid rich contrast while taming harsh daylight highlights! */
-.montage-img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 26%;
-  opacity: 0;
-  visibility: hidden;
-  filter: contrast(1.07) saturate(0.96) brightness(0.94) sepia(0.04);
-  transform-origin: 50% 26%;
-}
-
-.montage-img.is-current,
-.montage-img.is-exiting {
-  will-change: transform, filter, opacity;
-}
-
-.montage-img.is-current {
-  opacity: 1;
-  visibility: visible;
-  z-index: 2;
-}
-
-.montage-img.is-exiting {
-  visibility: visible;
-  z-index: 1;
-  pointer-events: none;
-}
-
-.montage-grade {
-  position: absolute;
-  inset: 0;
-  border-radius: 7px;
-  box-shadow: inset 0 0 1px rgba(255, 248, 232, 0.30);
-  pointer-events: none;
-  z-index: 4;
-}
-
-.montage-index {
-  position: fixed;
-  top: max(18px, env(safe-area-inset-top));
-  right: max(22px, env(safe-area-inset-right));
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.26em;
-  color: rgba(255, 224, 163, 0.78);
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.92);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.16s ease;
-  z-index: 7;
-}
-
-body.montage-mode .montage-index {
-  opacity: 1;
-}
-
-/* Crisp warm cinema shutter flash right on strong photo cuts */
-#montage-leak {
-  position: fixed;
-  inset: 0;
-  z-index: 6;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(ellipse at 50% 48%, rgba(255, 244, 218, 0.42), rgba(255, 192, 114, 0.18) 54%, rgba(0, 0, 0, 0) 84%);
-}
-
-#montage-leak.flash {
-  animation: filmShutterFlash 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes filmShutterFlash {
-  0% { opacity: 0.56; }
-  100% { opacity: 0; }
-}
-
-/* Silky warm golden optical light-bloom bridge dissolving Photo #14 seamlessly into the rising 2027 finale! */
-#montage-bridge {
-  position: fixed;
-  inset: 0;
-  z-index: 6;
-  pointer-events: none;
-  mix-blend-mode: screen;
-  opacity: 0;
-  background: radial-gradient(
-    ellipse at 50% 48%,
-    rgba(255, 248, 228, 0.86) 0%,
-    rgba(255, 206, 130, 0.50) 36%,
-    rgba(255, 168, 86, 0.16) 66%,
-    rgba(0, 0, 0, 0) 92%
-  );
-}
-
-#montage-bridge.firing {
-  animation: montageTo2027Bridge 0.96s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-@keyframes montageTo2027Bridge {
-  0% { opacity: 0; transform: scale(0.92); }
-  20% { opacity: 0.78; transform: scale(1.02); }
-  42% { opacity: 0.54; transform: scale(1.08); }
-  100% { opacity: 0; transform: scale(1.18); }
-}
-
-/* Razor-crisp GPU-fast timeline-locked inner-photo cuts (slightly restrained brightness so skin tones never blow out!) */
-.cut-snapIn { animation: cutSnapIn 0.46s cubic-bezier(0.14, 1, 0.26, 1) forwards; }
-.cut-snapOut { animation: cutSnapOut 0.46s cubic-bezier(0.14, 1, 0.26, 1) forwards; }
-.cut-punchIn { animation: cutPunchIn 0.42s cubic-bezier(0.10, 1, 0.22, 1) forwards; }
-.cut-slideL { animation: cutSlideL 0.50s cubic-bezier(0.14, 1, 0.26, 1) forwards; }
-.cut-slideR { animation: cutSlideR 0.50s cubic-bezier(0.14, 1, 0.26, 1) forwards; }
-.cut-finalSnap { animation: cutFinalSnap 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-
-@keyframes cutSnapIn {
-  0% { transform: scale(1.12); filter: brightness(1.14) contrast(1.08) saturate(0.96) sepia(0.04); }
-  20% { filter: brightness(0.96) contrast(1.07) saturate(0.96) sepia(0.04); }
-  100% { transform: scale(1.02); filter: brightness(0.94) contrast(1.07) saturate(0.96) sepia(0.04); }
-}
-@keyframes cutSnapOut {
-  0% { transform: scale(1.005); filter: brightness(1.12) contrast(1.08) saturate(0.96) sepia(0.04); }
-  20% { filter: brightness(0.96) contrast(1.07) saturate(0.96) sepia(0.04); }
-  100% { transform: scale(1.08); filter: brightness(0.94) contrast(1.07) saturate(0.96) sepia(0.04); }
-}
-@keyframes cutPunchIn {
-  0% { transform: scale(1.14); filter: brightness(1.18) contrast(1.10) saturate(0.96) sepia(0.04); }
-  18% { filter: brightness(0.97) contrast(1.07) saturate(0.96) sepia(0.04); }
-  100% { transform: scale(1.02); filter: brightness(0.94) contrast(1.07) saturate(0.96) sepia(0.04); }
-}
-@keyframes cutSlideL {
-  0% { transform: scale(1.08) translateX(2.4%); filter: brightness(1.14) contrast(1.07) saturate(0.96) sepia(0.04); }
-  20% { filter: brightness(0.96) contrast(1.07) saturate(0.96) sepia(0.04); }
-  100% { transform: scale(1.05) translateX(-1.2%); filter: brightness(0.94) contrast(1.07) saturate(0.96) sepia(0.04); }
-}
-@keyframes cutSlideR {
-  0% { transform: scale(1.08) translateX(-2.4%); filter: brightness(1.14) contrast(1.07) saturate(0.96) sepia(0.04); }
-  20% { filter: brightness(0.96) contrast(1.07) saturate(0.96) sepia(0.04); }
-  100% { transform: scale(1.05) translateX(1.2%); filter: brightness(0.94) contrast(1.07) saturate(0.96) sepia(0.04); }
-}
-@keyframes cutFinalSnap {
-  0% { transform: scale(1.08); filter: brightness(1.08) contrast(1.07) saturate(0.96) sepia(0.04); opacity: 1; }
-  42% { transform: scale(1.04); filter: brightness(1.18) contrast(1.04) saturate(0.92) sepia(0.08); opacity: 1; }
-  100% { transform: scale(1.12); filter: brightness(1.55) saturate(0.82) sepia(0.14); opacity: 0; }
-}
-
-/* Deep, wide global full-viewport dark lens vignette covering ALL 4 acts (flight, montage, finale!) */
+/* Deep, wide global full-viewport dark lens vignette for the live 3D stages. */
 .cinema-vignette {
   position: fixed;
   inset: 0;
@@ -734,31 +512,6 @@ body.pure-mode.pure-pip-on #gesture-pip.active {
       rgba(0, 0, 0, 0.58) 92%,
       rgba(0, 0, 0, 0.82) 100%
     );
-  }
-  body.montage-mode #stage {
-    opacity: 0.88;
-    -webkit-mask-image: radial-gradient(ellipse 39% 36% at 50% 46%, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.55) 80%, #000 100%);
-    mask-image: radial-gradient(ellipse 39% 36% at 50% 46%, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.55) 80%, #000 100%);
-  }
-  #photo-montage {
-    padding-bottom: 28px;
-  }
-  .montage-frame {
-    aspect-ratio: 2 / 3;
-    width: 78vw;
-    height: min(68vh, 117vw);
-    max-height: 70vh;
-    padding: 5px;
-    border-radius: 10px;
-  }
-  .montage-window,
-  .montage-grade {
-    border-radius: 6px;
-  }
-  .montage-index {
-    top: max(12px, env(safe-area-inset-top));
-    right: max(12px, env(safe-area-inset-right));
-    font-size: 9px;
   }
   .top-left {
     top: max(12px, env(safe-area-inset-top));

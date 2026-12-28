@@ -13,7 +13,9 @@
 import { BGM_DURATION, BGM_BEAT_TIMES, BGM_BEAT_ACCENTS } from './bgmBeats.js';
 
 // Tuning for "nearest strong beat":
-// - a node may move up to 0.45s earlier or 0.60s later than its nominal time;
+// - a node may move up to 0.45s earlier or 0.70s later than its nominal time;
+//   (the extra late margin keeps the 37.13s third-crown hit reachable when the
+//   audio clock is a few frames behind the visual clock);
 // - accents >= 2.5 count as a strong hit in the current map;
 // - among strong hits, accent strength is traded against distance (5 points
 //   per second) so an impressively strong hit never moves the node too far;
@@ -22,7 +24,7 @@ import { BGM_DURATION, BGM_BEAT_TIMES, BGM_BEAT_ACCENTS } from './bgmBeats.js';
 //   has time to lift off visibly.
 export const BEAT_SNAP = Object.freeze({
   windowEarlySec: 0.45,
-  windowLateSec: 0.60,
+  windowLateSec: 0.70,
   minAccent: 2.5,
   accentWeight: 5.0,
   minLeadSec: 0.12,

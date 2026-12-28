@@ -33,7 +33,7 @@ export class HandGestureController {
     this.detector = null;
     this.rafId = 0;
     this._token = 0;
-    this._pausedForMontage = false;
+    this._paused = false;
     this._palmMotion = createPalmMotion();
 
     this.state = {
@@ -59,7 +59,7 @@ export class HandGestureController {
   }
 
   setPaused(paused) {
-    this._pausedForMontage = !!paused;
+    this._paused = !!paused;
   }
 
   async toggle() {
@@ -163,7 +163,7 @@ export class HandGestureController {
     this._token++;
     this.active = false;
     this.loading = false;
-    this._pausedForMontage = false;
+    this._paused = false;
     this._palmMotion.reset();
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = 0;
@@ -213,7 +213,7 @@ export class HandGestureController {
       this._drawSmoothSkeleton();
 
       if (
-        !this._pausedForMontage &&
+        !this._paused &&
         !busy &&
         this.videoEl &&
         this.videoEl.readyState >= 2 &&
