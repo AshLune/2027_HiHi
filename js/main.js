@@ -7,7 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PhotorealPyroEngine } from './pyroEngine.js';
 import { NightSkyHorizon } from './skyHorizon.js';
 import { FPVDroneDirector, FINALE_START } from './fpvFlight.js';
-import { StarPhotoAlbum } from './starPhotoAlbum.js';
+import { PhotoFireworks } from './photoFireworks.js';
 import { MusicEngine } from './audio.js';
 import { HandGestureController } from './gestures.js';
 import { pickBeatForCue } from './beatSync.js';
@@ -35,6 +35,7 @@ class FPVFireworksApp {
     this._highFpsSec = 0;
     this._beatSnapHistory = [];
     this._flythroughBoomHistory = [];
+    this._photoBurstHistory = [];
     this._musicStartAligned = false;
 
     this._initRenderer();
@@ -158,7 +159,7 @@ class FPVFireworksApp {
   _initScene() {
     this.music = new MusicEngine('./assets/bgm.m4a');
     this.horizon = new NightSkyHorizon(this.scene, this.isMobile, this.renderer, !this._isIntegratedGpu);
-    this.photoAlbum = new StarPhotoAlbum({ isMobile: this.isMobile });
+    this.photoFireworks = new PhotoFireworks({ isMobile: this.isMobile });
 
     this.pyro = new PhotorealPyroEngine(
       this.scene,
@@ -171,26 +172,20 @@ class FPVFireworksApp {
           });
           if (this._flythroughBoomHistory.length > 24) this._flythroughBoomHistory.shift();
         }
-        if (!this.photoAlbum || !this.photoAlbum.isActive) {
-          const dx = pos.x - this.camera.position.x;
-          const pan = THREE.MathUtils.clamp(dx / 85, -0.85, 0.85);
-          this.music.playFireworkBoom(scale, pan, type);
-        }
+        const dx = pos.x - this.camera.position.x;
+        const pan = THREE.MathUtils.clamp(dx / 85, -0.85, 0.85);
+        this.music.playFireworkBoom(scale, pan, type);
         const dist = pos.distanceTo(this.camera.position);
-        if (!this.photoAlbum || !this.photoAlbum.isActive) {
-          if (dist < 145 || type === 'shakuCrackle') {
-            const proximity = type === 'shakuCrackle' ? 1.0 : 1 - dist / 145;
-            this.director.addShake(proximity * (type === 'flyThroughCrown' || type === 'shakuCrackle' ? 0.78 : 0.42));
-          }
+        if (dist < 145 || type === 'shakuCrackle') {
+          const proximity = type === 'shakuCrackle' ? 1.0 : 1 - dist / 145;
+          this.director.addShake(proximity * (type === 'flyThroughCrown' || type === 'shakuCrackle' ? 0.78 : 0.42));
         }
       },
       (pos, col, intensity) => this.horizon.setFlash(pos, col, intensity),
       (pos, isHero) => {
-        if (!this.photoAlbum || !this.photoAlbum.isActive) {
-          const dx = pos.x - this.camera.position.x;
-          const pan = THREE.MathUtils.clamp(dx / 85, -0.85, 0.85);
-          this.music.playRocketLaunch(pan, isHero);
-        }
+        const dx = pos.x - this.camera.position.x;
+        const pan = THREE.MathUtils.clamp(dx / 85, -0.85, 0.85);
+        this.music.playRocketLaunch(pan, isHero);
       },
       this.isMobile
     );
@@ -207,7 +202,10 @@ class FPVFireworksApp {
     this.director.jumpTo(0);
     this.director.setFlythroughBeatResolver((cue, loopTime) => this._resolveFlythroughBeat(cue, loopTime));
     this.director.setFinaleBeatResolver((nominalLaunch, loopTime) => this._resolveFinaleBeat(nominalLaunch, loopTime));
-    this.director.setCueFilter((cue) => this.photoAlbum.suppressesCue(cue));
+    this.director.setPhotoHandlers(
+      (index) => this._onPhotoFireworkLaunch(index),
+      (index, target, facing) => this._onPhotoFireworkBurst(index, target, facing)
+    );
 
     this.gestures = new HandGestureController({
       videoEl: document.getElementById('gesture-video'),
@@ -215,7 +213,7 @@ class FPVFireworksApp {
       preferCpuWorker: () => this._isIntegratedGpu,
       onStatus: (msg) => this._showStatus(msg),
       onGestureEvent: (type, coords) => {
-        if (this.photoAlbum.isActive) return;
+        if (this.photoFireworks.isBlocking) return;
         if (type === 'pinch') {
           this.director.fireRapidBurst(coords.x, coords.y);
           this._showStatus('捏合连射');
@@ -250,13 +248,13 @@ class FPVFireworksApp {
     this._syncTimelineUI();
 
     this.el.btnSalvo.addEventListener('click', () => {
-      if (this.photoAlbum.isActive) return;
+      if (this.photoFireworks.isBlocking) return;
       this.director.fireWaterfrontWave();
       this._showStatus('跨海齐射');
     });
 
     this.el.btn2027.addEventListener('click', () => {
-      if (this.photoAlbum.isActive) return;
+      if (this.photoFireworks.isBlocking) return;
       this.director.launch2027Climax(0.86, true);
       this._showStatus('2027');
     });
@@ -265,12 +263,12 @@ class FPVFireworksApp {
     this.el.inpPhotos.addEventListener('change', async (e) => {
       const files = e.target.files;
       if (files && files.length > 0) {
-        const result = await this.photoAlbum.replacePhotos(files);
+        const result = await this.photoFireworks.replacePhotos(files);
         e.target.value = '';
         if (!result.ok) {
           this._showStatus('照片读取失败，请换几张图片试试');
         } else if (result.imported < 5) {
-          this._showStatus(`已换成 ${result.imported} 张照片 · 将在五个拍点循环点亮`);
+          this._showStatus(`已换成 ${result.imported} 张照片 · 将做成五枚照片烟花`);
         } else if (result.provided > 5) {
           this._showStatus('已换成前 5 张照片 · 仅本地读取');
         } else {
@@ -310,7 +308,8 @@ class FPVFireworksApp {
   _setTimeline(next) {
     if (this.director.mode === next) return;
     this.director.setMode(next);
-    this.photoAlbum.reset();
+    this.photoFireworks.reset();
+    this._photoBurstHistory.length = 0;
     this.pyro.clear();
 
     if (next === 'xiaoyao') {
@@ -400,7 +399,7 @@ class FPVFireworksApp {
     let dragMoved = 0;
 
     window.addEventListener('pointermove', (e) => {
-      if (this.photoAlbum.isActive) {
+      if (this.photoFireworks.isBlocking) {
         dragging = false;
         return;
       }
@@ -420,7 +419,7 @@ class FPVFireworksApp {
     });
 
     dom.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || this.photoAlbum.isActive) return;
+      if (e.button !== 0 || this.photoFireworks.isBlocking) return;
       dragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
@@ -430,7 +429,7 @@ class FPVFireworksApp {
     window.addEventListener('pointerup', (e) => {
       if (!dragging) return;
       dragging = false;
-      if (this.photoAlbum.isActive) return;
+      if (this.photoFireworks.isBlocking) return;
       // Clean click launches a rising waterline firework to the cursor; dragging looks around / glances back!
       if (dragMoved < 8) {
         const nx = (e.clientX / window.innerWidth) * 2 - 1;
@@ -440,7 +439,7 @@ class FPVFireworksApp {
     });
 
     dom.addEventListener('dblclick', () => {
-      if (this.photoAlbum.isActive) return;
+      if (this.photoFireworks.isBlocking) return;
       this.director.resetLookAround();
     });
 
@@ -490,6 +489,42 @@ class FPVFireworksApp {
       this.pyro.onResize(this._curDpr);
       this.horizon.onResize(this._curDpr);
     });
+  }
+
+  // Photo fireworks ------------------------------------------------------------
+  // Called by FPVDroneDirector the moment a photo rocket lifts off. The sky is
+  // gently cleared of any previous burst's embers before each photo launch (and
+  // therefore well before each photo bursts), without touching the new rocket;
+  // inputs/gestures stay locked until the final photo has completely released.
+  _onPhotoFireworkLaunch(index) {
+    this.photoFireworks.noteLaunch(index);
+    // Keep the ember fade short: the vocal slow-mo before 38.1s advances the
+    // particle clock at ~0.22x, so a 0.38s fade still finishes before the 38.616s
+    // first burst, leaving a genuinely clean sky for the photo fireworks.
+    this.pyro.beginPhotoSkyClear(0.38);
+  }
+
+  // Called by the pyro rocket at arrival. The live camera is handed to the star
+  // renderer as the world anchor; a digit-style ice/ray crown, boom and light
+  // shake mark the burst while the star bloom gathers into the photo.
+  _onPhotoFireworkBurst(index, target, facing) {
+    this.camera.updateMatrixWorld(true);
+    this.photoFireworks.startPhotoFirework(index, target, this.camera);
+    this.pyro.spawnPhotoBurstCrown(target, facing, 1.0);
+
+    const pan = THREE.MathUtils.clamp((target.x - this.camera.position.x) / 85, -0.85, 0.85);
+    this.music.playFireworkBoom(1.52, pan, 'kamuroWillow');
+    this.director.addShake(0.30);
+
+    const round3 = (v) => Math.round(v * 1000) / 1000;
+    const audioTime = this.music.getCurrentTime();
+    this._photoBurstHistory.push({
+      index,
+      loopTime: round3(this.director.loopTime),
+      audioTime: audioTime === null ? null : round3(audioTime),
+      target: [round3(target.x), round3(target.y), round3(target.z)],
+    });
+    if (this._photoBurstHistory.length > 24) this._photoBurstHistory.shift();
   }
 
   // Called by FPVDroneDirector when a fly-through crown cue fires. Uses the
@@ -560,8 +595,13 @@ class FPVFireworksApp {
       toggleTimeline: () => this._toggleTimeline(),
       jump: async (t) => {
         await this.music.seek(t);
+        // Clean hand-off for scripted seeks: drop the old star layer and any
+        // in-flight pyro first, then advance the director (which may immediately
+        // launch a photo rocket if the seek lands during its ascent).
+        this.photoFireworks.reset();
+        this.pyro.clear();
+        this._photoBurstHistory.length = 0;
         this.director.jumpTo(t);
-        this.photoAlbum.reset();
         this._forceReflect = true;
       },
       beatSnaps: () => this._beatSnapHistory.slice(),
@@ -570,7 +610,20 @@ class FPVFireworksApp {
         loopTime: Math.round(e.loopTime * 1000) / 1000,
       })),
       finalePlan: () => this.director.lastFinalePlan,
-      photoAlbum: () => this.photoAlbum.debugState(),
+      photoFireworks: () => this.photoFireworks.debugState(),
+      photoBursts: () => this._photoBurstHistory.slice(),
+      photoCues: () =>
+        this.director.cues
+          .filter((c) => c.photo !== undefined)
+          .map((c) => ({
+            photo: c.photo,
+            at: Math.round(c.at * 1000) / 1000,
+            launchT: Math.round(c.launchT * 1000) / 1000,
+            flight: c.flight,
+            dist: c.dist,
+            lat: c.lat,
+            up: c.up,
+          })),
       musicTime: () => this.music.getCurrentTime(),
       stats: () => ({
         gpu: this._gpuName,
@@ -582,12 +635,15 @@ class FPVFireworksApp {
         renderH: this.renderer.domElement.height,
         sparks: this.pyro.activeSparks,
         rays: this.pyro.activeRays,
+        rockets: this.pyro.rockets.length,
         reflectInterval: this._reflectInterval,
         gestureMode: this.gestures.detector ? this.gestures.detector.mode : 'off',
         gestureDelegate: this.gestures.detector ? this.gestures.detector.delegate : 'off',
         timeline: this.director.mode,
         loopTime: Math.round(this.director.loopTime * 100) / 100,
-        photoAlbumActive: this.photoAlbum.isActive,
+        photoFireworksActive: this.photoFireworks.isActive,
+        photoFireworksBlocking: this.photoFireworks.isBlocking,
+        photoRockets: this.pyro.rockets.filter((rk) => rk.skipBurst).length,
         musicPlaying: this.music.isPlaying && !this.music.audioEl.paused,
         audioContext: this.music.ctx ? this.music.ctx.state : 'none',
         musicTime: this.music.getCurrentTime(),
@@ -641,7 +697,7 @@ class FPVFireworksApp {
     let userParticleSlowMo = this.spaceHeld;
     let turbo = this.shiftHeld;
 
-    if (this.gestures.active && this.gestures.state.detected && !this.photoAlbum.isActive) {
+    if (this.gestures.active && this.gestures.state.detected && !this.photoFireworks.isBlocking) {
       const gs = this.gestures.state;
 
       if (gs.gesture === 'point') {
@@ -659,7 +715,7 @@ class FPVFireworksApp {
 
       if (gs.gesture === 'fist' && this.director.mode === 'xiaoyao') turbo = true;
 
-      if (!this.photoAlbum.isActive) {
+      if (!this.photoFireworks.isBlocking) {
         const aimX = gs.gesture === 'point' || gs.gesture === 'pinch' ? gs.tipX : gs.x;
         const aimY = gs.gesture === 'point' || gs.gesture === 'pinch' ? gs.tipY : gs.y;
         this._wandNdc.set(aimX * 0.85, aimY * 0.78);
@@ -725,14 +781,19 @@ class FPVFireworksApp {
     }
 
     const isParticleSlowMo = this.director.inVocalSlowMo || userParticleSlowMo;
-    document.body.classList.toggle('slowmo-glow', isParticleSlowMo && !this.photoAlbum.isActive);
+    document.body.classList.toggle('slowmo-glow', isParticleSlowMo);
     this.particleScale = THREE.MathUtils.lerp(this.particleScale, isParticleSlowMo ? 0.22 : 1.0, Math.min(1, rawDt * 7.5));
     this.pyro.bokehBoost = isParticleSlowMo ? 1.0 : 0.0;
 
     this.pyro.update(this.elapsed, rawDt * this.particleScale, rocketDt);
     this.horizon.update(this.elapsed, rawDt, this.camera.position);
-    this.photoAlbum.update(this.director.loopTime, this.elapsed, isXiaoyao);
-    this.gestures.setPaused(this.photoAlbum.isActive);
+    this.photoFireworks.update(this.camera, isXiaoyao);
+
+    // Photo fireworks own all manual fire inputs from the first rocket's launch
+    // until the final image dissolves. "换照片" and the timeline tabs stay usable.
+    const photoBlocking = this.photoFireworks.isBlocking;
+    document.body.classList.toggle('photo-fireworks-mode', photoBlocking);
+    this.gestures.setPaused(photoBlocking);
 
     // Calm, razor-sharp non-glaring bloom during Acts 1-4 flight (`~0.34-0.48`, threshold `0.62`),
     // then smoothly swells into lush, radiant molten-gold bloom across the `59.0s-65.0s` `2027` + waterfall finale!
@@ -767,14 +828,13 @@ class FPVFireworksApp {
       this.el.telemetry.textContent = isXiaoyao ? `${tStr}s · 逍遥` : `${tStr}s`;
     }
 
-    // The starlight album fully covers the live stage while opaque, so skip its
-    // reflection and composer passes to leave the GPU for the star pixels.
-    if (!this.photoAlbum.coversStage) {
-      const reflStep = this._reflectInterval;
-      this.horizon.renderReflection(this.renderer, this.camera, !!this._forceReflect, [this.pyro.smokeGroup], reflStep);
-      this._forceReflect = false;
-      this.composer.render();
-    }
+    // The live flight stage always renders. The star layer is a separate,
+    // screen-blended overlay anchored in the same 3D camera, so the sea, bridge
+    // and horizon stay visible beneath and around the photo fireworks.
+    const reflStep = this._reflectInterval;
+    this.horizon.renderReflection(this.renderer, this.camera, !!this._forceReflect, [this.pyro.smokeGroup], reflStep);
+    this._forceReflect = false;
+    this.composer.render();
   }
 }
 

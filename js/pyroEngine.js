@@ -622,6 +622,8 @@ export class PhotorealPyroEngine {
         active: false,
         age: 0,
         maxAge: 6.8,
+        fadeLeft: 0,
+        fadeDur: 0,
         baseScale: 28,
         growRate: 10,
         vx: 0, vy: 0, vz: 0,
@@ -773,6 +775,8 @@ export class PhotorealPyroEngine {
       s.active = true;
       s.age = 0;
       s.maxAge = 6.2 + Math.random() * 2.8;
+      s.fadeLeft = 0;
+      s.fadeDur = 0;
       s.baseScale = (28 + Math.random() * 24) * scale;
       s.growRate = (10 + Math.random() * 7.5) * scale;
       s.litColor.copy(litColor);
@@ -862,6 +866,9 @@ export class PhotorealPyroEngine {
       digitIndex: opts.digitIndex !== undefined ? opts.digitIndex : -1,
       countdownDigit: opts.countdownDigit || 0,
       isBeam2027: !!opts.isBeam2027,
+      // Photo rockets hand their burst to the star renderer: they still reach the
+      // target, fire the callback and stop, but never detonate a normal shell.
+      skipBurst: !!opts.skipBurst,
       curveArcX: opts.curveArcX !== undefined ? opts.curveArcX : (Math.random() - 0.5) * 14,
       tailRay: tr,
       onDetonate: opts.onDetonate || null,
@@ -948,6 +955,98 @@ export class PhotorealPyroEngine {
     this.onBoomAudio(center, 1.58, 'kamuroWillow');
     this._registerAmbientFlash(center, colors.edge, 0.38);
     this._detonateIceDigit(strokeNodes, center, facingQuat, scale, 'countdown', isNarrow, colors);
+  }
+
+  // PHOTO FIREWORK BURST CROWN — the flamework half of the photo shells.
+  // Mirrors the ice-platinum `2027` / countdown crown (hot core flash + radial
+  // rays + loose sparks) so the photo sequence shares the same pyrotechnic
+  // language, while the photo pixels themselves stay in a dedicated crisp
+  // normal-blended star layer. The crown is sized for the larger photo canvas:
+  // fast, lightly damped rays reach past the image edges and the gold/ice/rose
+  // sparks frame the bloom while the star particles settle into the picture.
+  spawnPhotoBurstCrown(center, facingQuat, intensity = 1.0) {
+    const q = facingQuat || new THREE.Quaternion();
+    const cIceHead = new THREE.Color(0xf4faff);
+    const cIceTail = new THREE.Color(0x2d62ba);
+    const cGoldHead = new THREE.Color(0xfff0c8);
+    const cGoldTail = new THREE.Color(0xff9b3d);
+    const cRoseHead = new THREE.Color(0xffe0ec);
+    const cRoseTail = new THREE.Color(0xd94882);
+    const cAquaHead = new THREE.Color(0xd6fff8);
+    const cAquaTail = new THREE.Color(0x1fa7b8);
+    const boost = Math.max(0.5, Math.min(1.5, intensity));
+
+    this._spawnCoreFlash(center, cIceHead, 0.92 * boost);
+    this._registerAmbientFlash(center, new THREE.Color(0xbfe4ff), 0.48 * boost);
+
+    const rayN = Math.round(42 * this.densityScale);
+    const dir = new THREE.Vector3();
+    const off = new THREE.Vector3();
+    for (let k = 0; k < rayN; k++) {
+      const a = (k / rayN) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
+      const sp = (240 + Math.random() * 250) * boost;
+      dir.set(Math.cos(a) * sp, Math.sin(a) * sp, (Math.random() - 0.5) * sp * 0.34).applyQuaternion(q);
+      const kind = k % 5;
+      let head = cIceHead;
+      let tail = cIceTail;
+      if (kind === 1) {
+        head = cGoldHead;
+        tail = cGoldTail;
+      } else if (kind === 2) {
+        head = cRoseHead;
+        tail = cRoseTail;
+      } else if (kind === 3) {
+        head = cAquaHead;
+        tail = cAquaTail;
+      } else if (kind === 4) {
+        head = cGoldHead;
+        tail = cIceTail;
+      }
+      this._spawnRay(
+        center.x + dir.x * 0.02, center.y + dir.y * 0.02, center.z + dir.z * 0.02,
+        dir.x, dir.y + 2.8, dir.z,
+        head, tail,
+        0.72 + Math.random() * 0.36,
+        0.31, 0.962, 4.2, 0.10, 0.018
+      );
+    }
+
+    const sparkN = Math.round(560 * this.densityScale);
+    for (let k = 0; k < sparkN; k++) {
+      const u = Math.random() * 2 - 1;
+      const th = Math.random() * Math.PI * 2;
+      const rr = Math.sqrt(Math.max(0, 1 - u * u));
+      const dx = rr * Math.cos(th);
+      const dy = u;
+      const dz = rr * Math.sin(th);
+      const sp = (110 + Math.pow(Math.random(), 0.72) * 270) * boost;
+      const r0 = 1.6 + Math.random() * 4.2;
+      dir.set(dx * sp, dy * sp, dz * sp * 0.72).applyQuaternion(q);
+      off.set(dx * r0, dy * r0 + 2.0, dz * r0 * 0.72).applyQuaternion(q);
+
+      const kind = k % 4;
+      let head = cGoldHead;
+      let tail = cGoldTail;
+      if (kind === 1) {
+        head = cIceHead;
+        tail = cIceTail;
+      } else if (kind === 2) {
+        head = cRoseHead;
+        tail = cRoseTail;
+      } else if (kind === 3) {
+        head = cAquaHead;
+        tail = cAquaTail;
+      }
+      this._spawnSpark(
+        center.x + off.x, center.y + off.y, center.z + off.z,
+        dir.x, dir.y + 2.6, dir.z,
+        head, tail,
+        0.75 + Math.random() * 0.65,
+        1.8 + Math.random() * 1.0,
+        0.947, 5.8,
+        null, k % 6 === 0 ? 1 : 0
+      );
+    }
   }
 
   // Shared construction for the `2027` digits and the 5→1 countdown numerals.
@@ -1447,6 +1546,42 @@ export class PhotorealPyroEngine {
     this.bokehBoost = 0;
   }
 
+  // Gently clear earlier ambience as the first photo rocket lifts off so the sky is
+  // clean by the time the first photo blossoms. Existing sparks, non-rocket rays and
+  // smoke fade within `fadeSec`; rockets launched afterwards keep their tails, and
+  // pending delayed sub-bursts are cancelled. Later photo burst rays are unaffected.
+  beginPhotoSkyClear(fadeSec = 0.55) {
+    const fade = Math.max(0.08, Math.min(1.2, fadeSec));
+    const rocketTails = new Set();
+    for (const rk of this.rockets) {
+      if (rk.tailRay) rocketTails.add(rk.tailRay);
+    }
+
+    for (let i = 0; i < this.activeRays; i++) {
+      const r = this.rays[i];
+      if (rocketTails.has(r)) continue;
+      r.maxLife = Math.min(r.maxLife, fade);
+      // Stop old crowns from spawning fresh sparks while they fade; otherwise a
+      // huge ember cloud would still be alive by the time the first photo bursts.
+      r.sparkRate = 0;
+    }
+    for (let i = 0; i < this.activeSparks; i++) {
+      this.sMaxLife[i] = Math.min(this.sMaxLife[i], fade);
+    }
+    this.subBursts.length = 0;
+    this.ashReignites.length = 0;
+    for (const s of this.smokePool) {
+      if (!s.active) continue;
+      if (s.fadeLeft > 0) {
+        s.fadeLeft = Math.min(s.fadeLeft, fade);
+        s.fadeDur = Math.max(s.fadeLeft, fade);
+      } else {
+        s.fadeLeft = fade;
+        s.fadeDur = fade;
+      }
+    }
+  }
+
   onResize(dprOverride = null) {
     this.ribbonMat.uniforms.uAspect.value = window.innerWidth / window.innerHeight;
     this.sparkMat.uniforms.uPixelRatio.value = dprOverride !== null ? dprOverride : Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.25 : 1.5);
@@ -1513,12 +1648,14 @@ export class PhotorealPyroEngine {
       }
 
       if (p >= 1) {
-        if (rk.countdownDigit > 0) {
-          this.detonateCountdownDigit(rk.countdownDigit, rk.target, rk.facingQuat, rk.scale);
-        } else if (rk.digitIndex >= 0) {
-          this.detonateSingle2027Digit(rk.digitIndex, rk.target, rk.facingQuat, rk.scale);
-        } else if (!rk.visualOnly) {
-          this.detonate(rk.target, rk.type, rk.scale, rk.palette, rk.facingQuat, rk.isDistant);
+        if (!rk.skipBurst) {
+          if (rk.countdownDigit > 0) {
+            this.detonateCountdownDigit(rk.countdownDigit, rk.target, rk.facingQuat, rk.scale);
+          } else if (rk.digitIndex >= 0) {
+            this.detonateSingle2027Digit(rk.digitIndex, rk.target, rk.facingQuat, rk.scale);
+          } else if (!rk.visualOnly) {
+            this.detonate(rk.target, rk.type, rk.scale, rk.palette, rk.facingQuat, rk.isDistant);
+          }
         }
         if (rk.onDetonate) rk.onDetonate();
         this.rockets.splice(i, 1);
@@ -2106,7 +2243,18 @@ export class PhotorealPyroEngine {
         THREE.MathUtils.lerp(0.24, gCol * 0.94, totalLit),
         THREE.MathUtils.lerp(0.30, bCol * 0.88, totalLit)
       );
-      s.sprite.material.opacity = Math.min(1, s.age / 0.14) * Math.pow(1 - p, 1.18) * (0.36 + 0.36 * totalLit);
+      let fadeMul = 1;
+      if (s.fadeLeft > 0) {
+        s.fadeLeft = Math.max(0, s.fadeLeft - dt);
+        fadeMul = s.fadeDur > 0 ? s.fadeLeft / s.fadeDur : 0;
+        if (s.fadeLeft <= 0) {
+          s.active = false;
+          s.sprite.visible = false;
+          continue;
+        }
+      }
+      s.sprite.material.opacity =
+        Math.min(1, s.age / 0.14) * Math.pow(1 - p, 1.18) * (0.36 + 0.36 * totalLit) * fadeMul;
     }
 
     // 6. Core flashes

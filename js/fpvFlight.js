@@ -7,9 +7,10 @@ import { WATER_Y } from './skyHorizon.js';
 //   2) `8.27s -> 17.03s`: Wide Sideways Harbor Crab-Orbit (侧飞横移环绕海湾与跨海大桥!)
 //   3) `17.03s -> 26.28s`: Thrilling Dive-Swoop & Silky Shoulder Look-Back (俯冲掠过 + 丝滑回眸扫视!)
 //   4) `26.28s -> 38.20s`: High Panoramic Harbor Overlook -> Weightless Vocal Slow-Mo Float (高空俯瞰全湾 -> 慢放悬停!)
-//   5) `38.20s -> 59.00s`: Starry Sky Cruise, opening with the firework-free starlight
-//      photo album (~38.06 -> 47.72s), then the fourth fly-through crown and a one-per-second
-//      5 -> 4 -> 3 -> 2 -> 1 spark-numeral countdown (nominal 54.00–59.00s)
+//   5) `38.20s -> 59.00s`: Starry Sky Cruise, opening with five photo fireworks
+//      (~38.62 -> 47.64s; each shell blooms into a coloured-star photo), then the fourth
+//      fly-through crown and a one-per-second 5 -> 4 -> 3 -> 2 -> 1 spark-numeral countdown
+//      (nominal 54.00–59.00s)
 //   6) `59.00s -> 65.00s`: Bold Heiti `2027` Climax framed by layered flanking & skyline fireworks
 //      (celebratory & abundant, NEVER blocking `2027`!) fading gracefully into warm falling embers!
 //      In the last ~2.5s the camera eases from the 2027 display back to the opening
@@ -73,7 +74,7 @@ const FPV_WAYPOINTS = [
   new THREE.Vector3(76, -4, -108),    // 0.33 Exhilarating low dive past the golden crown!
   new THREE.Vector3(-26, 36, -156),   // 0.44 Climbing sweep with silky shoulder look-back!
   new THREE.Vector3(-118, 66, -86),   // 0.55 High panoramic bird's-eye overlook across the entire glowing harbor!
-  new THREE.Vector3(-114, 46, 36),    // 0.68 Starry sky cruise / starlight photo album window
+  new THREE.Vector3(-114, 46, 36),    // 0.68 Starry sky cruise / photo fireworks window
   new THREE.Vector3(-46, 34, 142),    // 0.80 Sweeping smoothly back toward open harbor & bridge
   new THREE.Vector3(0, 28, 186),      // 0.90 Poised level glide watching 4 beams -> GIANT BOLD HEITI `2027`!
 ];
@@ -95,8 +96,8 @@ function bell(t, a, b, c, d) {
 
 // CAMERA-RELATIVE CHOREOGRAPHED TIMELINE CUES (`dist`, `lat`, `up` are in the camera view frame at cue time;
 // nominal timings are fixed seconds in the 65s show. The four flyThroughCrown cues are re-timed to a nearby
-// strong BGM beat at launch; all other cues keep their authored times. While the starlight photo album
-// is active, its cue filter skips the five ambient cues at 38.22–47.49s so the photos stay firework-free.)
+// strong BGM beat at launch; all other cues keep their authored times. The five former ambient cues at
+// 38.22–47.49s are replaced by photo fireworks: each cue launches a real rocket whose burst becomes the photo.)
 // Guarantees 100% composed, un-clipped framing across EVERY camera angle change + rich finale celebration around `2027`!
 const TIMELINE_CUES = [
   {at: 1.07,flight: 0.42,dist: 126,lat: -42,up: 12,type: 'chrysanthemum',pal: 'crimsonGold',scale: 1.3,startShift: -14,far: {dist: 280,lat: 70,up: 30,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.66}},
@@ -124,11 +125,14 @@ const TIMELINE_CUES = [
   {at: 32.07,flight: 0.64,allowLow: true,dist: 128,lat: 22,up: -50,type: 'peonyRing',pal: 'sapphireCyan',scale: 1.42,startShift: 8},
   {at: 33.53,flight: 0.74,dist: 94,lat: 0,up: 3,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.48,heavy: true,punch: 0.96,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -46,far: {dist: 300,lat: 72,up: 30,type: 'chrysanthemum',pal: 'kamuroGold',scale: 1.7}},
   {at: 36.56,flight: 0.78,dist: 90,lat: 0,up: 3,type: 'flyThroughCrown',pal: 'crimsonGold',scale: 1.52,heavy: true,punch: 1.02,startShift: 0,twinType: 'peonyRing',twinPal: 'sapphireCyan',twinLat: 46,far: {dist: 305,lat: -70,up: 34,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.7}},
-  {at: 38.22,flight: 0.68,dist: 162,lat: -68,up: 12,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.56,startShift: -18,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: 68},
-  {at: 40.53,flight: 0.68,dist: 170,lat: 74,up: 22,type: 'chrysanthemum',pal: 'crimsonGold',scale: 1.48,startShift: 18,twinType: 'peonyRing',twinPal: 'sapphireCyan',twinLat: -72},
-  {at: 42.87,flight: 0.72,dist: 172,lat: 70,up: 14,type: 'peonyRing',pal: 'sapphireCyan',scale: 1.56,startShift: 18,twinType: 'chrysanthemum',twinPal: 'emeraldGold',twinLat: -70},
-  {at: 45.18,flight: 0.7,dist: 168,lat: -74,up: 20,type: 'kamuroWillow',pal: 'amberCopper',scale: 1.52,startShift: -18,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: 74},
-  {at: 47.49,flight: 0.7,dist: 164,lat: -66,up: 16,type: 'strobeWillow',pal: 'kamuroGold',scale: 1.58,startShift: -16,twinType: 'kamuroWillow',twinPal: 'amberCopper',twinLat: 66},
+  // Photo fireworks — also the pre-analysed BGM beat anchors (38.616 / 40.404 / 42.261 /
+  // 44.073 / 45.837s). Each rocket climbs from the water and, on arrival, bursts into a
+  // photo made of coloured star pixels (see js/photoFireworks.js for hold/release timing).
+  {at: 38.616,flight: 0.78,dist: 126,lat: 0,up: 15,photo: 0,startShift: -16,curveArcX: -12},
+  {at: 40.404,flight: 0.78,dist: 128,lat: 0,up: 16,photo: 1,startShift: 14,curveArcX: 10},
+  {at: 42.261,flight: 0.78,dist: 130,lat: 0,up: 15,photo: 2,startShift: -14,curveArcX: -10},
+  {at: 44.073,flight: 0.78,dist: 128,lat: 0,up: 16,photo: 3,startShift: 16,curveArcX: 12},
+  {at: 45.837,flight: 0.78,dist: 126,lat: 0,up: 17,photo: 4,startShift: 0,curveArcX: 0},
   {at: 48.56,flight: 0.78,dist: 90,lat: 0,up: 2,type: 'flyThroughCrown',pal: 'amberCopper',scale: 1.5,heavy: true,punch: 1.04,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -46,far: {dist: 305,lat: 72,up: 32,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.7}},
   {at: 49.83,flight: 0.7,dist: 172,lat: 72,up: 18,type: 'chrysanthemum',pal: 'emeraldGold',scale: 1.52,startShift: 18,twinType: 'spiralGalaxy',twinPal: 'amethystGold',twinLat: -72},
   // 5→1 spark-numeral countdown, one numeral per second. These are nominal times:
@@ -213,9 +217,10 @@ export class FPVDroneDirector {
     this.manual2027Timer = 0;
     this.flythroughBeatResolver = null;
     this.finaleBeatResolver = null;
-    // Optional per-cue gate (e.g. the starlight photo album skips ambient cues in
-    // its firework-free window). Cues are marked as fired either way.
-    this.cueFilter = null;
+    // Photo fireworks: `onLaunch` lets the star renderer own input as soon as the
+    // first photo rocket lifts off; `onBurst` hands over the world target at arrival.
+    this.photoLaunchHandler = null;
+    this.photoBurstHandler = null;
     this._finalePlanReady = false;
     this._finaleShift = 0;
     this.lastFinalePlan = null;
@@ -464,8 +469,9 @@ export class FPVDroneDirector {
     this.flythroughBeatResolver = typeof resolver === 'function' ? resolver : null;
   }
 
-  setCueFilter(filter) {
-    this.cueFilter = typeof filter === 'function' ? filter : null;
+  setPhotoHandlers(onLaunch, onBurst) {
+    this.photoLaunchHandler = typeof onLaunch === 'function' ? onLaunch : null;
+    this.photoBurstHandler = typeof onBurst === 'function' ? onBurst : null;
   }
 
   // Optional audio-clock resolver for the countdown + `2027` block.
@@ -588,6 +594,49 @@ export class FPVDroneDirector {
 
   _launchCue(c, customFlight = null, customDetonationTime = null) {
     const flight = customFlight !== null ? customFlight : c.flight;
+
+    // PHOTO FIREWORK: a real rocket climbs from the waterline to a sky target. At
+    // arrival the rocket does not detonate a normal shell; the photo star renderer
+    // takes over and bursts into the image. The target is derived from the exact
+    // camera pose at the beat, like the countdown numerals.
+    if (c.photo !== undefined) {
+      const photoIndex = c.photo;
+      const pose = this.getChoreographedPoseAt(customDetonationTime !== null ? customDetonationTime : c.at);
+      const target = pose.pos
+        .clone()
+        .addScaledVector(pose.gazeFwd, c.dist || 126)
+        .addScaledVector(pose.gazeRight, c.lat || 0)
+        .addScaledVector(pose.gazeUp, c.up !== undefined ? c.up : 16);
+      target.y = Math.max(target.y, 18);
+
+      const startPos = target.clone();
+      startPos.y = WATER_Y + 4;
+      if (c.startShift) startPos.addScaledVector(pose.gazeRight, c.startShift);
+      const facing = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().lookAt(pose.pos, target, this._up)
+      );
+
+      // The launch handler runs before the rocket is created so the sky cleanup can
+      // fade any previous embers without touching this new rocket's tail.
+      if (this.photoLaunchHandler) this.photoLaunchHandler(photoIndex, c.at);
+      this.pyro.launchRocket(target, {
+        startPos,
+        type: 'chrysanthemum',
+        scale: 1.0,
+        palette: 'titaniumWhite',
+        flightTime: flight || 0.78,
+        facingQuat: facing,
+        curveArcX: c.curveArcX !== undefined ? c.curveArcX : 0,
+        // Share the countdown's white-beam ascent so photo shells read as the same
+        // pyrotechnic family as the 5→1 numerals, but skip the ordinary burst.
+        isBeam2027: true,
+        skipBurst: true,
+        onDetonate: () => {
+          if (this.photoBurstHandler) this.photoBurstHandler(photoIndex, target, facing);
+        },
+      });
+      return;
+    }
 
     if (c.launch4Beams2027) {
       this.launch2027Climax(flight || 0.91, false);
@@ -857,7 +906,6 @@ export class FPVDroneDirector {
           this.firedInCycle.add(idx);
         } else if (c.launchT <= this.loopTime && c.at > this.loopTime) {
           this.firedInCycle.add(idx);
-          if (this.cueFilter && this.cueFilter(c)) return;
           const rem = Math.max(0.10, c.at - this.loopTime);
           this._launchCueWithBeatSync(c, rem);
         }
@@ -1068,7 +1116,6 @@ export class FPVDroneDirector {
       const c = this.cues[i];
       if (!this.firedInCycle.has(i) && this.loopTime >= c.launchT && (this.loopTime - c.launchT < 0.40 || this.prevLoopTime <= c.launchT)) {
         this.firedInCycle.add(i);
-        if (this.cueFilter && this.cueFilter(c)) continue;
         this._launchCueWithBeatSync(c);
       }
     }

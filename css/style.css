@@ -50,24 +50,25 @@ body.perf-tier-3 #gesture-guide {
   background: rgba(6, 8, 15, 0.88);
 }
 
-/* ======================== STARLIGHT PHOTO ALBUM ======================== */
-/* The chapter is a self-contained full-screen WebGL canvas. The live 3D stage keeps
-   advancing underneath but is not composited while the album is fully opaque. */
-#star-album {
+/* ======================== PHOTO FIREWORKS ======================== */
+/* The stars are drawn on opaque black and screen-blended over the live stage (z-index 4,
+   beneath the cinematic vignette): black drops out, so only the fireworks, the flight
+   scene, the sea and the horizon remain visible together. */
+#photo-fireworks {
   position: fixed;
   inset: 0;
-  z-index: 6;
+  z-index: 4;
   overflow: hidden;
-  background: #02030a;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+  mix-blend-mode: screen;
 }
-#star-album.is-visible {
+#photo-fireworks.is-visible {
+  opacity: 1;
   visibility: visible;
-  pointer-events: auto;
 }
-#star-album-canvas {
+#photo-fireworks-canvas {
   position: absolute;
   inset: 0;
   display: block;
@@ -75,72 +76,11 @@ body.perf-tier-3 #gesture-guide {
   height: 100%;
   cursor: default;
 }
-.star-album-caption {
-  position: fixed;
-  top: max(24px, env(safe-area-inset-top));
-  left: max(28px, env(safe-area-inset-left));
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  pointer-events: none;
-  text-shadow: 0 2px 18px rgba(1, 3, 10, 0.95);
-}
-.star-album-kicker {
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.3em;
-  color: rgba(255, 224, 163, 0.58);
-}
-.star-album-title {
-  font-family: var(--serif);
-  font-size: clamp(22px, 2.6vw, 34px);
-  font-weight: 500;
-  line-height: 1.1;
-  letter-spacing: 0.14em;
-  color: rgba(255, 248, 236, 0.92);
-}
-.star-album-index {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  color: rgba(255, 239, 213, 0.64);
-}
-#star-album-current {
-  color: rgba(255, 231, 190, 0.96);
-}
-.star-album-slash {
-  color: rgba(255, 224, 163, 0.36);
-}
-body.pure-mode .star-album-caption {
-  opacity: 0;
-}
-/* Manual fire buttons visually step aside while the photo chapter owns the sky. */
-body.star-album-mode #btn-salvo,
-body.star-album-mode #btn-2027 {
+/* Manual fire buttons visually step aside while the photo fireworks own the sky. */
+body.photo-fireworks-mode #btn-salvo,
+body.photo-fireworks-mode #btn-2027 {
   opacity: 0.28;
   pointer-events: none;
-}
-
-@media (max-width: 760px) {
-  .star-album-caption {
-    top: max(16px, env(safe-area-inset-top));
-    left: max(16px, env(safe-area-inset-left));
-    gap: 3px;
-  }
-  .star-album-kicker {
-    font-size: 8.5px;
-    letter-spacing: 0.24em;
-  }
-  .star-album-title {
-    font-size: 22px;
-  }
-  .star-album-index {
-    font-size: 10px;
-  }
 }
 
 /* Deep, wide global full-viewport dark lens vignette for the live 3D stages. */
