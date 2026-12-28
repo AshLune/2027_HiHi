@@ -211,6 +211,7 @@ class FPVFireworksApp {
     });
     this.director.jumpTo(0);
     this.director.setFlythroughBeatResolver((cue, loopTime) => this._resolveFlythroughBeat(cue, loopTime));
+    this.director.setFinaleBeatResolver((nominalLaunch, loopTime) => this._resolveFinaleBeat(nominalLaunch, loopTime));
 
     this.gestures = new HandGestureController({
       videoEl: document.getElementById('gesture-video'),
@@ -509,6 +510,35 @@ class FPVFireworksApp {
     return { ...snap, at };
   }
 
+  // Called once per lap, just before the 5→1 countdown, to choose a small shared
+  // delay for the entire countdown + `2027` block. The goal is to make the
+  // `2027` launch land on a strong beat while keeping every numeral exactly one
+  // second apart and preserving the 1s gap from `1` to the `2027` launch.
+  // Only later beats are considered, so the countdown can never need to start
+  // in the past; the delay is capped so the finale still hands off to the 62.5s
+  // loop return. A null return means the audio clock is unavailable, in which
+  // case the director uses its first-lap beat-locked fallback shift.
+  _resolveFinaleBeat(nominalLaunch, loopTime) {
+    const audioNow = this.music.getCurrentTime();
+    if (audioNow === null) return null;
+    const leadSec = nominalLaunch - loopTime;
+    if (!(leadSec > 0.5)) return null;
+
+    const snap = pickBeatForCue(audioNow, leadSec, {
+      windowEarlySec: 0,
+      windowLateSec: 0.65,
+      minAccent: 2.0,
+    });
+    const useBeat = !!snap && snap.mode === 'accent' && snap.delta >= 0 && snap.delta <= 0.65;
+    const shift = useBeat ? snap.delta : 0;
+    return {
+      shift,
+      source: useBeat ? 'accent' : 'nominal',
+      accent: useBeat ? snap.accent : 0,
+      beatAudioTime: useBeat ? snap.beatTime : null,
+    };
+  }
+
   _exposeDebug() {
     window.__FPV_PYRO__ = {
       salvo: () => this.el.btnSalvo.click(),
@@ -525,6 +555,7 @@ class FPVFireworksApp {
         audioTime: e.audioTime === null ? null : Math.round(e.audioTime * 1000) / 1000,
         loopTime: Math.round(e.loopTime * 1000) / 1000,
       })),
+      finalePlan: () => this.director.lastFinalePlan,
       musicTime: () => this.music.getCurrentTime(),
       focalInfo: () => this.montage.focalInfo,
       stats: () => ({

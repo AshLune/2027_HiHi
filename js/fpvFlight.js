@@ -8,7 +8,7 @@ import { WATER_Y } from './skyHorizon.js';
 //   3) `17.03s -> 26.28s`: Thrilling Dive-Swoop & Silky Shoulder Look-Back (俯冲掠过 + 丝滑回眸扫视!)
 //   4) `26.28s -> 38.20s`: High Panoramic Harbor Overlook -> Weightless Vocal Slow-Mo Float (高空俯瞰全湾 -> 慢放悬停!)
 //   5) `38.20s -> 59.00s`: Starry Sky Cruise (the photo montage segment is temporarily disabled),
-//      with a fixed 5 -> 4 -> 3 -> 2 -> 1 spark-numeral countdown from 54.00s to 59.00s
+//      with a one-per-second 5 -> 4 -> 3 -> 2 -> 1 spark-numeral countdown (nominal 54.00–59.00s)
 //   6) `59.00s -> 65.00s`: Bold Heiti `2027` Climax framed by layered flanking & skyline fireworks
 //      (celebratory & abundant, NEVER blocking `2027`!) fading gracefully into warm falling embers!
 //      In the last ~2.5s the camera eases from the 2027 display back to the opening
@@ -19,6 +19,8 @@ import { WATER_Y } from './skyHorizon.js';
 // current BGM via `setFlythroughBeatResolver` (see js/beatSync.js); their nominal
 // times remain the launch anchors for the 65s timeline.
 // `2027` firework ascent launches at 59.00s.
+// The countdown + `2027` block shares a per-lap beat offset (0–0.65s) chosen
+// from the live audio clock; the 65s loop boundary and 62.5s return never move.
 //
 // EVERY mid-bay & far-horizon firework is placed directly relative to the camera pose at its cue time
 // so across ALL camera angles (skyward, sideways crab, shoulder look-back, high overlook) every bloom sits
@@ -31,6 +33,14 @@ export const VOCAL_SLOWMO_END = 38.1;
 // The last stretch of the finale eases the camera from the 2027 display back to
 // the opening pose, so the 65s loop wrap is a continuous move instead of a cut.
 const LOOP_RETURN_START = FINALE_START + 3.5;
+// The whole countdown + `2027` block is prepared once per lap, just before the
+// first numeral launches. main.js reads the live audio clock and may shift the
+// block later by up to `FINALE_BEAT_MAX_SHIFT` so `2027` rises on a strong hit;
+// every numeral stays exactly one second apart. Without an audio clock the
+// first-lap beat-locked placement is used as a graceful fallback.
+const FINALE_PLAN_START = 52.5;
+const FINALE_BEAT_MAX_SHIFT = 0.65;
+const FINALE_BEAT_FALLBACK_SHIFT = 0.396;
 
 // Original choreography timing (legacy seconds) mapped onto the new 65s timeline:
 // pre-finale 0–24.25s -> 0–59.0s; finale 24.25–30.025s -> 59.0–65.0s.
@@ -108,23 +118,32 @@ const TIMELINE_CUES = [
   {at: 47.49,flight: 0.7,dist: 164,lat: -66,up: 16,type: 'strobeWillow',pal: 'kamuroGold',scale: 1.58,startShift: -16,twinType: 'kamuroWillow',twinPal: 'amberCopper',twinLat: 66},
   {at: 49,flight: 0.78,dist: 90,lat: 0,up: 2,type: 'flyThroughCrown',pal: 'amberCopper',scale: 1.5,heavy: true,punch: 1.04,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -46,far: {dist: 305,lat: 72,up: 32,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.7}},
   {at: 49.83,flight: 0.7,dist: 172,lat: 72,up: 18,type: 'chrysanthemum',pal: 'emeraldGold',scale: 1.52,startShift: 18,twinType: 'spiralGalaxy',twinPal: 'amethystGold',twinLat: -72},
-  {at: 52.14,flight: 0.72,dist: 168,lat: 70,up: 12,type: 'chrysanthemum',pal: 'crimsonGold',scale: 1.56,startShift: 18,twinType: 'spiralGalaxy',twinPal: 'amethystGold',twinLat: -68},
-  // 54.00–59.00s: 5→1 spark-numeral countdown, one numeral per second at a fixed cadence
-  // (not beat-snapped). The former 54.45s and 55.62s ambient cues are removed so the
-  // single numerals stay clean and easy to read against the night sky.
+  // 5→1 spark-numeral countdown, one numeral per second. These are nominal times:
+  // the whole countdown + `2027` block shifts together by 0–0.65s at runtime so
+  // the `2027` launch lands on a strong BGM beat while the 1s cadence never changes.
+  // The former 52.14s, 54.45s and 55.62s ambient cues are removed so the single
+  // numerals stay clean and easy to read against the night sky.
   {at: 54,flight: 0.68,countdownDigit: 5,heavy: true,punch: 0.55},
   {at: 55,flight: 0.68,countdownDigit: 4,heavy: true,punch: 0.55},
   {at: 56,flight: 0.68,countdownDigit: 3,heavy: true,punch: 0.55},
   {at: 57,flight: 0.68,countdownDigit: 2,heavy: true,punch: 0.55},
   {at: 58,flight: 0.68,countdownDigit: 1,heavy: true,punch: 0.55},
-  {at: 59.91,flight: 0.91,launch4Beams2027: true},
-  {at: 59.95,flight: 0,punchOnly2027: true,heavy: true,punch: 1.15},
-  {at: 60.31,flight: 0.72,finaleShaku: true,dist: 184,lat: 0,up: 6,scale: 1.48},
-  {at: 61.85,flight: 0,punchOnly2027: true,heavy: true,punch: 1.15}
+  // `2027` base timing (before the shared beat shift): launch at 59.00s,
+  // formation 59.72s, golden Shaku 60.26s, closing punch 60.82s. On the first lap
+  // the beat shift is ~+0.40s, putting these on the 59.40 / 60.12 / 60.66 / 61.22s
+  // musical hits while the loop return stays fixed at 62.50s.
+  {at: 59.72,flight: 0.72,launch4Beams2027: true},
+  {at: 59.76,flight: 0,punchOnly2027: true,heavy: true,punch: 1.15},
+  {at: 60.263,flight: 0.72,finaleShaku: true,dist: 184,lat: 0,up: 6,scale: 1.48},
+  {at: 60.821,flight: 0,punchOnly2027: true,heavy: true,punch: 1.15}
 ];
 
 const RANDOM_TYPES = ['chrysanthemum', 'kamuroWillow', 'strobeWillow', 'peonyRing', 'heartBurst', 'spiralGalaxy', 'flyThroughCrown'];
 const RANDOM_PALS = ['kamuroGold', 'crimsonGold', 'titaniumWhite', 'sakuraRose', 'sapphireCyan', 'amethystGold', 'emeraldGold', 'amberCopper'];
+
+function isFinaleBeatGroupCue(c) {
+  return !!(c.countdownDigit || c.launch4Beams2027 || c.punchOnly2027 || c.finaleShaku);
+}
 
 export class FPVDroneDirector {
   constructor(camera, pyro, onCueHit) {
@@ -163,15 +182,27 @@ export class FPVDroneDirector {
     this.targetSteerX = 0;
     this.targetSteerY = 0;
 
-    this.cues = TIMELINE_CUES.map((c) => ({
-      ...c,
-      launchT: Math.max(0.0, c.at - (c.flight || 0)),
-    }));
+    this.cues = TIMELINE_CUES.map((c) => {
+      const cue = {
+        ...c,
+        launchT: Math.max(0.0, c.at - (c.flight || 0)),
+      };
+      if (isFinaleBeatGroupCue(c)) {
+        cue.finaleBeatGroup = true;
+        cue.baseAt = cue.at;
+        cue.baseLaunchT = cue.launchT;
+      }
+      return cue;
+    });
     this.firedInCycle = new Set();
     this.finaleAnchor = null;
     this.finaleBasis = null; // Stores exact level right/up/fwd basis of `2027` for symmetrical flanking fireworks!
     this.manual2027Timer = 0;
     this.flythroughBeatResolver = null;
+    this.finaleBeatResolver = null;
+    this._finalePlanReady = false;
+    this._finaleShift = 0;
+    this.lastFinalePlan = null;
     this._countdownCenter = null;
 
     this._p = new THREE.Vector3();
@@ -411,11 +442,78 @@ export class FPVDroneDirector {
     this.flythroughBeatResolver = typeof resolver === 'function' ? resolver : null;
   }
 
+  // Optional audio-clock resolver for the countdown + `2027` block.
+  // Signature: (nominalLaunchLoopTime, loopTimeAtPlan) ->
+  //   { shift, source, accent?, beatAudioTime? } | null
+  // Returning null means "no audio clock yet"; the director then uses the
+  // first-lap beat-locked fallback. Returning shift 0 keeps nominal timing.
+  setFinaleBeatResolver(resolver) {
+    this.finaleBeatResolver = typeof resolver === 'function' ? resolver : null;
+  }
+
+  _resetFinaleBeatPlan() {
+    for (const c of this.cues) {
+      if (!c.finaleBeatGroup) continue;
+      c.at = c.baseAt;
+      c.launchT = c.baseLaunchT;
+    }
+    this._finalePlanReady = false;
+    this._finaleShift = 0;
+    this._countdownCenter = null;
+    this.lastFinalePlan = null;
+  }
+
+  _prepareFinaleBeatPlan() {
+    if (this._finalePlanReady || this.mode !== 'cruise') return;
+    this._finalePlanReady = true;
+
+    const resolved = this.finaleBeatResolver
+      ? this.finaleBeatResolver(FINALE_START, this.loopTime)
+      : null;
+    const hasBeatShift = !!resolved && Number.isFinite(resolved.shift);
+    const shift = hasBeatShift
+      ? THREE.MathUtils.clamp(resolved.shift, 0, FINALE_BEAT_MAX_SHIFT)
+      : FINALE_BEAT_FALLBACK_SHIFT;
+
+    for (const c of this.cues) {
+      if (!c.finaleBeatGroup) continue;
+      c.at = c.baseAt + shift;
+      c.launchT = c.baseLaunchT + shift;
+    }
+    this._finaleShift = shift;
+    this._countdownCenter = null;
+
+    const round3 = (v) => Math.round(v * 1000) / 1000;
+    const group = this.cues.filter((c) => c.finaleBeatGroup);
+    this.lastFinalePlan = {
+      shift: round3(shift),
+      source: hasBeatShift ? resolved.source || 'beat' : 'fallback',
+      accent: hasBeatShift && Number.isFinite(resolved.accent) ? Math.round(resolved.accent * 100) / 100 : 0,
+      beatAudioTime: hasBeatShift && Number.isFinite(resolved.beatAudioTime)
+        ? round3(resolved.beatAudioTime)
+        : null,
+      loopTimeAtPlan: round3(this.loopTime),
+      cues: group.map((c) => ({
+        kind: c.countdownDigit
+          ? `digit${c.countdownDigit}`
+          : c.launch4Beams2027
+            ? 'launch2027'
+            : c.finaleShaku
+              ? 'shaku'
+              : 'punch',
+        at: round3(c.at),
+        launchT: round3(c.launchT),
+      })),
+    };
+  }
+
   // All countdown numerals sit at the same sky position that the 2027 display
   // will occupy, so 5 → 4 → 3 → 2 → 1 builds toward the final sign in one place.
   _getCountdownCenter() {
     if (!this._countdownCenter) {
-      const pose = this.getChoreographedPoseAt(FINALE_START);
+      // `2027` is anchored from the launch pose after the optional beat shift,
+      // so sample the countdown center from that same moment.
+      const pose = this.getChoreographedPoseAt(FINALE_START + this._finaleShift);
       const fwd = new THREE.Vector3(pose.gazeFwd.x, 0, pose.gazeFwd.z);
       if (fwd.lengthSq() < 1e-5) fwd.set(0, 0, -1);
       fwd.normalize();
@@ -717,6 +815,10 @@ export class FPVDroneDirector {
     this.prevLoopTime = this.loopTime;
     this.firedInCycle.clear();
     this.manual2027Timer = 0;
+    this._resetFinaleBeatPlan();
+    if (this.mode === 'cruise' && this.loopTime >= FINALE_PLAN_START) {
+      this._prepareFinaleBeatPlan();
+    }
 
     this.update(0, 0.016, 1.0, false, false, true, true);
 
@@ -741,6 +843,10 @@ export class FPVDroneDirector {
       if (this.loopTime >= LOOP_DURATION) {
         this.loopTime -= LOOP_DURATION;
         this.firedInCycle.clear();
+        this._resetFinaleBeatPlan();
+      }
+      if (!this._finalePlanReady && this.loopTime >= FINALE_PLAN_START) {
+        this._prepareFinaleBeatPlan();
       }
     }
 

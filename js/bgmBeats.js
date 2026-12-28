@@ -2,7 +2,8 @@
 // Source: assets/bgm.m4a
 // Beat grid: librosa.beat.beat_track(start_bpm=160, hop_length=512, sr=22050, trim=False)
 // Accent score: peak onset strength within +-1 frame around each beat (higher = stronger hit).
-// Used by js/beatSync.js to snap the four fly-through crown nodes to nearby strong beats.
+// Used by js/beatSync.js and js/main.js to snap the four fly-through crown nodes and
+// the 2027 finale block to nearby strong beats.
 
 export const BGM_DURATION = 212.898;
 
