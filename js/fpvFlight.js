@@ -7,7 +7,8 @@ import { WATER_Y } from './skyHorizon.js';
 //   2) `8.27s -> 17.03s`: Wide Sideways Harbor Crab-Orbit (侧飞横移环绕海湾与跨海大桥!)
 //   3) `17.03s -> 26.28s`: Thrilling Dive-Swoop & Silky Shoulder Look-Back (俯冲掠过 + 丝滑回眸扫视!)
 //   4) `26.28s -> 38.20s`: High Panoramic Harbor Overlook -> Weightless Vocal Slow-Mo Float (高空俯瞰全湾 -> 慢放悬停!)
-//   5) `38.20s -> 59.00s`: Starry Sky Cruise (the photo montage segment is temporarily disabled)
+//   5) `38.20s -> 59.00s`: Starry Sky Cruise (the photo montage segment is temporarily disabled),
+//      with a fixed 5 -> 4 -> 3 -> 2 -> 1 spark-numeral countdown from 54.00s to 59.00s
 //   6) `59.00s -> 65.00s`: Bold Heiti `2027` Climax framed by layered flanking & skyline fireworks
 //      (celebratory & abundant, NEVER blocking `2027`!) fading gracefully into warm falling embers!
 //      In the last ~2.5s the camera eases from the 2027 display back to the opening
@@ -108,8 +109,14 @@ const TIMELINE_CUES = [
   {at: 49,flight: 0.78,dist: 90,lat: 0,up: 2,type: 'flyThroughCrown',pal: 'amberCopper',scale: 1.5,heavy: true,punch: 1.04,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -46,far: {dist: 305,lat: 72,up: 32,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.7}},
   {at: 49.83,flight: 0.7,dist: 172,lat: 72,up: 18,type: 'chrysanthemum',pal: 'emeraldGold',scale: 1.52,startShift: 18,twinType: 'spiralGalaxy',twinPal: 'amethystGold',twinLat: -72},
   {at: 52.14,flight: 0.72,dist: 168,lat: 70,up: 12,type: 'chrysanthemum',pal: 'crimsonGold',scale: 1.56,startShift: 18,twinType: 'spiralGalaxy',twinPal: 'amethystGold',twinLat: -68},
-  {at: 54.45,flight: 0.7,dist: 174,lat: -76,up: 22,type: 'peonyRing',pal: 'sapphireCyan',scale: 1.54,startShift: -18,twinType: 'kamuroWillow',twinPal: 'kamuroGold',twinLat: 76},
-  {at: 55.62,flight: 0.72,dist: 178,lat: -72,up: 16,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.6,startShift: -18,twinType: 'chrysanthemum',twinPal: 'titaniumWhite',twinLat: 72},
+  // 54.00–59.00s: 5→1 spark-numeral countdown, one numeral per second at a fixed cadence
+  // (not beat-snapped). The former 54.45s and 55.62s ambient cues are removed so the
+  // single numerals stay clean and easy to read against the night sky.
+  {at: 54,flight: 0.68,countdownDigit: 5,heavy: true,punch: 0.55},
+  {at: 55,flight: 0.68,countdownDigit: 4,heavy: true,punch: 0.55},
+  {at: 56,flight: 0.68,countdownDigit: 3,heavy: true,punch: 0.55},
+  {at: 57,flight: 0.68,countdownDigit: 2,heavy: true,punch: 0.55},
+  {at: 58,flight: 0.68,countdownDigit: 1,heavy: true,punch: 0.55},
   {at: 59.91,flight: 0.91,launch4Beams2027: true},
   {at: 59.95,flight: 0,punchOnly2027: true,heavy: true,punch: 1.15},
   {at: 60.31,flight: 0.72,finaleShaku: true,dist: 184,lat: 0,up: 6,scale: 1.48},
@@ -165,6 +172,7 @@ export class FPVDroneDirector {
     this.finaleBasis = null; // Stores exact level right/up/fwd basis of `2027` for symmetrical flanking fireworks!
     this.manual2027Timer = 0;
     this.flythroughBeatResolver = null;
+    this._countdownCenter = null;
 
     this._p = new THREE.Vector3();
     this._pNext = new THREE.Vector3();
@@ -403,6 +411,54 @@ export class FPVDroneDirector {
     this.flythroughBeatResolver = typeof resolver === 'function' ? resolver : null;
   }
 
+  // All countdown numerals sit at the same sky position that the 2027 display
+  // will occupy, so 5 → 4 → 3 → 2 → 1 builds toward the final sign in one place.
+  _getCountdownCenter() {
+    if (!this._countdownCenter) {
+      const pose = this.getChoreographedPoseAt(FINALE_START);
+      const fwd = new THREE.Vector3(pose.gazeFwd.x, 0, pose.gazeFwd.z);
+      if (fwd.lengthSq() < 1e-5) fwd.set(0, 0, -1);
+      fwd.normalize();
+      const center = pose.pos.clone().addScaledVector(fwd, 118);
+      center.y = Math.max(pose.pos.y + 10, 34);
+      this._countdownCenter = center;
+    }
+    return this._countdownCenter;
+  }
+
+  _launchCountdownDigit(c, flight, onDetonate = null) {
+    const center = this._getCountdownCenter();
+    const pose = this.getChoreographedPoseAt(c.at);
+    const facing = new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().lookAt(pose.pos, center, this._up)
+    );
+
+    // Keep every numeral the same apparent size even as the camera approaches.
+    const dist = pose.pos.distanceTo(center);
+    const vFovRad = THREE.MathUtils.degToRad(76);
+    const baseVisH = 2 * 118 * Math.tan(vFovRad * 0.5);
+    const baseVisW = baseVisH * Math.max(0.42, this.camera.aspect);
+    const baseScale = THREE.MathUtils.clamp(
+      Math.min((baseVisH * 0.48) / 31, (baseVisW * 0.72) / 24),
+      1.6,
+      3.8
+    );
+    const scale = baseScale * (dist / 118);
+
+    const startPos = center.clone();
+    startPos.y = WATER_Y + 4;
+    this.pyro.launchRocket(center, {
+      startPos,
+      type: 'countdownDigit',
+      scale,
+      palette: 'kamuroGold',
+      flightTime: flight || 0.68,
+      facingQuat: facing,
+      countdownDigit: c.countdownDigit,
+      onDetonate,
+    });
+  }
+
   _launchCue(c, customFlight = null, customDetonationTime = null) {
     const flight = customFlight !== null ? customFlight : c.flight;
 
@@ -416,6 +472,11 @@ export class FPVDroneDirector {
     }
 
     const onPunchDetonate = c.heavy ? () => this.triggerCuePunch(c.punch || 0.85) : null;
+
+    if (c.countdownDigit) {
+      this._launchCountdownDigit(c, flight, onPunchDetonate);
+      return;
+    }
 
     // JAPANESE SHAKU-DAMA (满屏尺玉二次点亮) blooming behind `2027` aligned squarely to the viewport!
     if (c.finaleShaku) {
