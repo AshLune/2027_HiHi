@@ -76,9 +76,11 @@ body.perf-tier-3 #gesture-guide {
   height: 100%;
   cursor: default;
 }
-/* The manual salvo button steps aside while the photo fireworks own the sky.
-   Timeline tabs and 换照片 stay available, so 跨年 / 2 can still take over. */
-body.photo-fireworks-mode #btn-salvo {
+/* Manual triggers (salvo + 跨年) step aside while the photo fireworks own the
+   sky. Timeline tabs, 换照片 and photo input guards stay available; switching
+   the timeline from the top-right tabs still clears the photo sequence. */
+body.photo-fireworks-mode #btn-salvo,
+body.photo-fireworks-mode #btn-newyear {
   opacity: 0.28;
   pointer-events: none;
 }

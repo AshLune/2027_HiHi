@@ -182,6 +182,9 @@ export class FPVDroneDirector {
     this.spline = new THREE.CatmullRomCurve3(FPV_WAYPOINTS, true, 'centripetal', 0.45);
 
     this.mode = 'cruise';
+    // 巡航 carries the 跨年 finale only at the end of the first lap after
+    // entering the show; later laps keep the flight + photo loop and omit it.
+    this._cruiseFinaleEnabled = true;
     this.loopTime = 0;
     this.prevLoopTime = 0;
     this.inVocalSlowMo = false;
@@ -316,6 +319,7 @@ export class FPVDroneDirector {
   setMode(newMode) {
     if (newMode === this.mode) return;
     this.mode = newMode;
+    this._cruiseFinaleEnabled = newMode === 'cruise';
     this._resetFinaleBeatPlan();
     if (newMode === 'xiaoyao') {
       const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
@@ -335,6 +339,13 @@ export class FPVDroneDirector {
   // clock and fire choreographed cues; 逍遥 hands the camera to free flight.
   _isShowMode() {
     return this.mode === 'cruise' || this.mode === 'newyear';
+  }
+
+  // 巡航 only carries the countdown + `2027` finale at the end of its first lap
+  // after entering the show; subsequent 巡航 laps skip it. The dedicated 跨年
+  // timeline (and the bottom-right manual trigger) always plays the finale.
+  isFinaleLap() {
+    return this.mode === 'newyear' || (this.mode === 'cruise' && this._cruiseFinaleEnabled);
   }
 
   seedOpeningVolley() {
@@ -516,7 +527,7 @@ export class FPVDroneDirector {
   }
 
   _prepareFinaleBeatPlan() {
-    if (this._finalePlanReady || !this._isShowMode()) return;
+    if (this._finalePlanReady || !this.isFinaleLap()) return;
     this._finalePlanReady = true;
 
     const resolved = this.finaleBeatResolver
@@ -922,7 +933,7 @@ export class FPVDroneDirector {
     this.manual2027Timer = 0;
     this._resetFinaleBeatPlan();
     this._newyearFadeDone = false;
-    if (this._isShowMode() && this.loopTime >= FINALE_PLAN_START) {
+    if (this.isFinaleLap() && this.loopTime >= FINALE_PLAN_START) {
       this._prepareFinaleBeatPlan();
     }
 
@@ -930,6 +941,7 @@ export class FPVDroneDirector {
 
     if (this._isShowMode()) {
       this.cues.forEach((c, idx) => {
+        if (c.finaleBeatGroup && !this.isFinaleLap()) return;
         if (c.at < this.loopTime - 0.08) {
           this.firedInCycle.add(idx);
         } else if (c.launchT <= this.loopTime && c.at > this.loopTime) {
@@ -959,8 +971,10 @@ export class FPVDroneDirector {
         this.loopTime -= LOOP_DURATION;
         this.firedInCycle.clear();
         this._resetFinaleBeatPlan();
+        // First 巡航 lap ends with the 跨年 finale; every later lap omits it.
+        this._cruiseFinaleEnabled = false;
       }
-      if (!this._finalePlanReady && this.loopTime >= FINALE_PLAN_START) {
+      if (this.isFinaleLap() && !this._finalePlanReady && this.loopTime >= FINALE_PLAN_START) {
         this._prepareFinaleBeatPlan();
       }
       if (
@@ -1041,8 +1055,9 @@ export class FPVDroneDirector {
     } else {
       // If the BGM-aligned finale launches slightly before the nominal 59.0s
       // boundary, start the finale camera treatment at the actual launch time.
+      const finaleLap = this.isFinaleLap();
       const finaleGate = FINALE_START + Math.min(0, this._finaleShift || 0);
-      const isFinale = this.loopTime >= finaleGate || this.manual2027Timer > 0;
+      const isFinale = this.manual2027Timer > 0 || (finaleLap && this.loopTime >= finaleGate);
       if (!isFinale) {
         this.finaleAnchor = null;
         this.finaleBasis = null;
@@ -1054,7 +1069,7 @@ export class FPVDroneDirector {
       // countdown and hands over to the finale at the exact same anchor.
       const countdownCamEnd = 54.0 + this._finaleShift - COUNTDOWN_CAMERA_LOCK_LEAD;
       const countdownCameraActive =
-        this._isShowMode() &&
+        finaleLap &&
         this._finalePlanReady &&
         this.manual2027Timer <= 0 &&
         !this.finaleAnchor &&
@@ -1163,6 +1178,7 @@ export class FPVDroneDirector {
 
     for (let i = 0; i < this.cues.length; i++) {
       const c = this.cues[i];
+      if (c.finaleBeatGroup && !this.isFinaleLap()) continue;
       if (!this.firedInCycle.has(i) && this.loopTime >= c.launchT && (this.loopTime - c.launchT < 0.40 || this.prevLoopTime <= c.launchT)) {
         this.firedInCycle.add(i);
         this._launchCueWithBeatSync(c);
