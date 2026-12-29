@@ -263,6 +263,7 @@ class FPVFireworksApp {
     this.el.timelineCruise.addEventListener('click', () => this._setTimeline('cruise'));
     this.el.timelineXiaoyao.addEventListener('click', () => this._setTimeline('xiaoyao'));
     this._syncTimelineUI();
+    this._warmTimelinePulse();
 
     this.el.btnSalvo.addEventListener('click', () => {
       if (this.photoFireworks.isBlocking) return;
@@ -319,6 +320,33 @@ class FPVFireworksApp {
         this.el.btnPipPure.classList.toggle('active', on);
       });
     }
+  }
+
+  // The full-screen golden pulse overlay animates opacity on every beat punch and
+  // during the vocal slow-mo. Its gradient is expensive to rasterise for the first
+  // time at full viewport size: if that happens when the first punch hits, or when
+  // slow-mo starts, the compositor stalls for 50-80ms on the beat, which reads as
+  // the fireworks just before the photo sequence freezing and then resuming.
+  // Promote the layer in CSS (`will-change` + translateZ) and prime it once here
+  // with a near-invisible opacity so later opacity changes only touch the already
+  // rasterised compositor layer and never block the show.
+  _warmTimelinePulse() {
+    const el = this.el && this.el.timelinePulse;
+    if (!el) return;
+    el.style.transition = 'none';
+    el.style.opacity = '0.002';
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          el.style.opacity = '';
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              el.style.transition = '';
+            });
+          });
+        }, 120);
+      });
+    });
   }
 
   _toggleTimeline() {

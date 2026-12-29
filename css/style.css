@@ -107,6 +107,12 @@ body.photo-fireworks-mode #btn-crossing2027 {
   pointer-events: none;
   z-index: 4;
   opacity: 0;
+  /* Keep the full-screen pulse on its own compositor layer and rasterised once at
+     startup (see main.js _warmTimelinePulse). Without this, the first beat punch and
+     the slow-mo glow could each trigger a 50-80ms full-viewport raster/composite
+     stall right on the music, freezing the preceding fireworks for a moment. */
+  will-change: opacity;
+  transform: translateZ(0);
   background: radial-gradient(
     ellipse at 50% 50%,
     rgba(255, 234, 184, 0.16) 0%,
