@@ -639,10 +639,9 @@ class FPVFireworksApp {
   // and numeral 1 to the 2027 formation keeps its 1s gap. The four beams lift
   // off 0.72s before the formation.
   // The plan is prepared at ~52.5s, which leaves enough lead for a shift up to
-  // 0.45s earlier; later shifts are capped at 0.65s so the module still finishes
-  // with time to fly through the 2027 glyphs and return before the 65s wrap.
-  // A null return means the audio clock is unavailable, in which case the
-  // director uses its first-lap beat-locked fallback shift.
+  // 0.45s earlier; later shifts are capped at 0.65s so the finale still hands off
+  // to the 62.5s loop return. A null return means the audio clock is unavailable,
+  // in which case the director uses its first-lap beat-locked fallback shift.
   _resolveFinaleBeat(nominalBloom, loopTime) {
     const audioNow = this.music.getCurrentTime();
     if (audioNow === null) return null;

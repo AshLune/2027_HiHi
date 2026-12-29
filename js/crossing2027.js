@@ -33,9 +33,8 @@ export const CROSSING_2027_BLOOM_AT = CROSSING_2027_START + CROSSING_2027_BLOOM_
 export const CROSSING_2027_LEAD_IN = 52.5;
 
 // The module ends with the 65s cruise lap. Its last firework cue closes at
-// module-relative 7.501s; the rest is the 2027 afterglow and the camera's
-// fly-through / slow return to the next lap's opening pose. Nominal duration
-// from local 0 to the lap boundary is 11.68s.
+// module-relative 7.501s; the rest is the 2027 afterglow and the normal cruise
+// return. Nominal duration from local 0 to the lap boundary is 11.68s.
 export const CROSSING_2027_END = 65.0;
 export const CROSSING_2027_DURATION = CROSSING_2027_END - CROSSING_2027_START;
 

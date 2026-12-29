@@ -32,11 +32,8 @@ import {
 // The `2027` four-beam ascent launches at 58.28s nominal and the bold display
 // forms at 59.00s nominal — the beat plan makes that formation land on the
 // 58.957s strong beat. The countdown + `2027` block shares a per-lap beat offset
-// (-0.45–+0.65s) chosen from the live audio clock; the 65s loop boundary never
-// moves. On a lap carrying the module, once its last cue (the closing punch) has
-// played, the camera flies straight through the bold `2027` glyphs and then eases
-// back into the opening pose for the next lap. Laps without the module keep the
-// regular 62.5s return.
+// (-0.45–+0.65s) chosen from the live audio clock; the 65s loop boundary and
+// 62.5s return never move.
 //
 // EVERY mid-bay & far-horizon firework is placed directly relative to the camera pose at its cue time
 // so across ALL camera angles (skyward, sideways crab, shoulder look-back, high overlook) every bloom sits
@@ -46,22 +43,9 @@ export const LOOP_DURATION = 65.0;
 export const FINALE_START = 59.0;
 export const VOCAL_SLOWMO_START = 34.74;
 export const VOCAL_SLOWMO_END = 38.1;
-// Regular-lap return (no 跨越2027 module): ease the night-cruise camera back into
-// the opening pose over the last 2.5s so the 65s wrap is continuous.
+// The last stretch of the finale eases the camera from the 2027 display back to
+// the opening pose, so the 65s loop wrap is a continuous move instead of a cut.
 const LOOP_RETURN_START = FINALE_START + 3.5;
-// 跨越2027 exit (laps carrying the module): after the module's last cue (the
-// closing punch), the camera is pulled straight through the `2027` glyph plane
-// and out the far side, then arcs gently back to the opening pose. The pass and
-// the return share whatever time remains after the module so a late beat shift
-// never pushes the move past the 65s boundary. `FINALE_CONTENT_END` is the nominal
-// final-punch time from the module cue table (60.821s); the live beat shift is
-// added below. At u=0 the camera leaves the finale hold; A (smootherstep) takes it
-// to P1, 24 units past the 2027 anchor; B eases it from P1 to the opening pose.
-const FINALE_CONTENT_END = CROSSING_2027_CUES[CROSSING_2027_CUES.length - 1].at;
-const FINALE_FLY_DELAY = 0.16;
-const FINALE_FLY_A_END = 0.44;
-const FINALE_FLY_B_START = 0.40;
-const FINALE_FLY_AHEAD = 24.0;
 // The embedded 跨越2027 module is prepared just before the camera hand-over to
 // its framing. That happens on the page's first cruise lap (or when the manual
 // trigger arms a later lap); main.js reads the live audio clock and may shift
@@ -121,12 +105,6 @@ function smoothstep(edge0, edge1, x) {
 function smootherstep(x) {
   const t = THREE.MathUtils.clamp(x, 0, 1);
   return t * t * t * (t * (t * 6 - 15) + 10);
-}
-
-// Quintic ease mapped onto an [edge0, edge1] range (the single-argument
-// smootherstep above only takes an already-normalised 0..1 progress).
-function smootherstepRange(edge0, edge1, x) {
-  return smootherstep((x - edge0) / Math.max(1e-5, edge1 - edge0));
 }
 
 // Smooth bell envelope: 0 outside [a, d], ramps up a->b, holds 1 b->c, ramps down c->d
@@ -1110,78 +1088,15 @@ export class FPVDroneDirector {
           : 0;
 
       const pose = this.getChoreographedPoseAt(this.loopTime);
-      const slowFovPull = this.inVocalSlowMo || brake ? -5.0 : 0;
-
-      // 跨越2027 exit: after the module's closing punch, pull the camera straight
-      // through the bold 2027 glyph plane and out the far side, then arc slowly
-      // back into the opening pose for the next lap. The move shares the remaining
-      // time after the module, so the live beat shift never pushes it past 65s.
-      // A opens from the hold (u=0) to P1 beyond the glyphs; B eases from P1 into
-      // the opening pose (u=1), which matches getChoreographedPoseAt(0) exactly so
-      // the loop wrap continues the same opening move without a cut.
-      let finaleExit = null;
-      if (isFinale && this.finaleAnchor && this.finaleBasis && this._finalePlanReady) {
-        const passStart = FINALE_CONTENT_END + (this._finaleShift || 0) + FINALE_FLY_DELAY;
-        if (this.loopTime >= passStart) {
-          const u = THREE.MathUtils.clamp((this.loopTime - passStart) / (LOOP_DURATION - passStart), 0, 1);
-          const A = smootherstepRange(0, FINALE_FLY_A_END, u);
-          const B = smootherstepRange(FINALE_FLY_B_START, 1, u);
-          // Hold pose at the moment the fly-through begins (same formula as the
-          // fixed 2027 hold), so the exit starts without a position/orientation jump.
-          const posePass = this.getChoreographedPoseAt(passStart);
-          const p0 = posePass.pos
-            .clone()
-            .addScaledVector(this.finaleBasis.fwd, (passStart - FINALE_START) * 1.6)
-            .addScaledVector(this.finaleBasis.right, Math.sin((passStart - FINALE_START) * 0.52) * 6.5);
-          // Fly directly at the 2027 centre and continue 24 units beyond it.
-          const passDir = this.finaleAnchor.clone().sub(p0).normalize();
-          const p1 = this.finaleAnchor.clone().addScaledVector(passDir, FINALE_FLY_AHEAD);
-          // The opening pose of the next lap, including any live steer offsets.
-          const openPose = this.getChoreographedPoseAt(0);
-          const openPos = openPose.pos.clone().addScaledVector(openPose.baseRight, this.steerX * 6.0);
-          openPos.y += this.steerY * 3.5;
-          const openLook = openPos
-            .clone()
-            .addScaledVector(openPose.gazeFwd, 120)
-            .addScaledVector(openPose.gazeRight, this.steerX * 9.0)
-            .addScaledVector(openPose.gazeUp, this.steerY * 6.5);
-          const openRoll = openPose.choreoRoll - this.steerX * 0.12 + shakeRoll;
-          const openFov = (turbo ? 85 : openPose.baseFov) + slowFovPull;
-          // Look at the text centre through the approach, look down the flight
-          // line as we emerge, then swing to the opening gaze during the return.
-          // Blend view DIRECTIONS (not world targets) so the turn is a clean eased
-          // rotation with no local speed-up from the moving camera/target geometry.
-          const holdLook = this.finaleAnchor.clone().add(new THREE.Vector3(0, -14.0, 0));
-          const dirHold = holdLook.clone().sub(p0).normalize();
-          const dirCenter = this.finaleAnchor.clone().sub(p0).normalize();
-          const dirAhead = passDir.clone();
-          const dirOpen = openLook.clone().sub(openPos).normalize();
-          const dir = dirHold
-            .lerp(dirCenter, smootherstepRange(0, 0.12, u))
-            .lerp(dirAhead, smootherstepRange(0.16, 0.32, u))
-            .lerp(dirOpen, smootherstepRange(0.32, 1, u))
-            .normalize();
-          const pos = p0
-            .clone()
-            .addScaledVector(p1.clone().sub(p0), A)
-            .addScaledVector(openPos.clone().sub(p1), B);
-          const look = pos.clone().addScaledVector(dir, 120);
-          finaleExit = { pos, look, openRoll, openFov, returnP: B };
-        }
-      }
 
       let desiredPos;
       if (isFinale && this.finaleAnchor) {
-        if (finaleExit) {
-          desiredPos = finaleExit.pos;
-        } else {
-          desiredPos = this.manual2027Timer > 0 ? this.curPos.clone() : pose.pos.clone();
-          if (this.loopTime >= FINALE_START && this.finaleBasis) {
-            // Gentle emotional slow push-in toward `2027` (never shrinks away on 2K/4K screens!)
-            const dtFin = Math.max(0, this.loopTime - FINALE_START);
-            desiredPos.addScaledVector(this.finaleBasis.fwd, dtFin * 1.6);
-            desiredPos.addScaledVector(this.finaleBasis.right, Math.sin(dtFin * 0.52) * 6.5);
-          }
+        desiredPos = this.manual2027Timer > 0 ? this.curPos.clone() : pose.pos.clone();
+        if (this.loopTime >= FINALE_START && this.finaleBasis) {
+          // Gentle emotional slow push-in toward `2027` (never shrinks away on 2K/4K screens!)
+          const dtFin = Math.max(0, this.loopTime - FINALE_START);
+          desiredPos.addScaledVector(this.finaleBasis.fwd, dtFin * 1.6);
+          desiredPos.addScaledVector(this.finaleBasis.right, Math.sin(dtFin * 0.52) * 6.5);
         }
       } else {
         desiredPos = pose.pos.clone().addScaledVector(pose.baseRight, this.steerX * 6.0);
@@ -1190,7 +1105,7 @@ export class FPVDroneDirector {
 
       let desiredLook;
       if (isFinale && this.finaleAnchor) {
-        desiredLook = finaleExit ? finaleExit.look : this.finaleAnchor.clone().add(new THREE.Vector3(0, -14.0, 0));
+        desiredLook = this.finaleAnchor.clone().add(new THREE.Vector3(0, -14.0, 0));
       } else {
         desiredLook = desiredPos
           .clone()
@@ -1207,16 +1122,12 @@ export class FPVDroneDirector {
 
       const normalRoll = pose.choreoRoll - this.steerX * 0.12 + shakeRoll;
       const desiredRoll = isFinale ? shakeRoll : THREE.MathUtils.lerp(normalRoll, shakeRoll, countdownLockP);
+      const slowFovPull = this.inVocalSlowMo || brake ? -5.0 : 0;
       const desiredFov = (turbo ? 85 : pose.baseFov) + slowFovPull;
       let finalRoll = desiredRoll;
       let finalFov = desiredFov;
 
-      if (finaleExit) {
-        // Fly-through return: the path already ends at the opening pose; blend only
-        // roll and FOV alongside the eased B progress so the wrap stays seamless.
-        finalRoll = THREE.MathUtils.lerp(desiredRoll, finaleExit.openRoll, finaleExit.returnP);
-        finalFov = THREE.MathUtils.lerp(desiredFov, finaleExit.openFov, finaleExit.returnP);
-      } else if (loopReturnP > 0) {
+      if (loopReturnP > 0) {
         // Blend the fixed 2027 framing into the next lap's 0s opening pose. The
         // module ends with the lap, so there is no separate module loop target;
         // easing is C2-continuous at both ends, so neither the swing out of 2027
@@ -1248,7 +1159,7 @@ export class FPVDroneDirector {
       this._q.setFromRotationMatrix(this._mat);
       this.camera.quaternion.copy(this._q);
 
-      const lookBlend = isFinale ? (finaleExit ? finaleExit.returnP : 0) : 1 - countdownLockP;
+      const lookBlend = isFinale ? loopReturnP : 1 - countdownLockP;
       const applyLookYaw = this.lookYawOffset * lookBlend;
       const applyLookPitch = this.lookPitchOffset * lookBlend;
       if (Math.abs(applyLookYaw) > 0.002 || Math.abs(applyLookPitch) > 0.002) {
