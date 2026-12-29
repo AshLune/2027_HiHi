@@ -41,7 +41,7 @@ const GLOW_GAIN = 3.4;
 // then an extra edge/detail pass is laid over it, plus a few percent cold dust on the
 // pale backdrop. This avoids the random clumps and see-through holes that purely
 // importance-weighted rejection sampling produces inside coloured areas.
-const DETAIL_SHARE = 0.28;
+const DETAIL_SHARE = 0.25;
 const DUST_SHARE = 0.035;
 const R2_GOLDEN = 1.32471795724474602596;
 const R2_A1 = 1 / R2_GOLDEN;
@@ -737,7 +737,7 @@ export class PhotoFireworks {
 
           float hero = step(0.990, aSeed.x);
           vHero = hero;
-          float size = uPointSize * mix(0.82, 1.18, aSeed.x)
+          float size = uPointSize * mix(0.86, 1.14, aSeed.x)
             * (1.0 + 0.22 * bloom) * (1.0 + 0.45 * hero);
           gl_PointSize = size * uPerspScale * uPixelRatio * uNdcFit;
         }
@@ -753,10 +753,10 @@ export class PhotoFireworks {
           if (vSparkFade <= 0.001) discard;
           vec2 q = gl_PointCoord - 0.5;
           float d = length(q);
-          float core = 1.0 - smoothstep(0.08, 0.36, d);
-          float halo = exp(-d * d * 22.0) * 0.24;
+          float core = 1.0 - smoothstep(0.10, 0.44, d);
+          float halo = exp(-d * d * 18.0) * 0.22;
           float alpha = clamp(core + halo, 0.0, 1.0);
-          alpha *= 1.0 - smoothstep(0.42, 0.50, d);
+          alpha *= 1.0 - smoothstep(0.46, 0.50, d);
           alpha *= vSparkFade;
 
           vec3 color = mix(vColor, vec3(0.94, 0.975, 1.0), core * 0.10);
@@ -953,7 +953,10 @@ export class PhotoFireworks {
         void main() {
           vec4 g = texture2D(uGlowMap, vUv);
           float form = clamp(uAge / max(0.001, uFormSec), 0.0, 1.0);
-          float reveal = smoothstep(0.08, 0.82, form);
+          // Delay the stationary haze until the stars have almost reached their pixels.
+          // Revealing it early reads as a ghost silhouette/outline behind the incoming
+          // star field; now the crisp image appears first and its glow blooms in after.
+          float reveal = smoothstep(0.72, 1.0, form);
           float releaseFade = 1.0 - smoothstep(0.0, 0.72, uFade);
           vec3 c = g.rgb * (uGlowOpacity * reveal * releaseFade * uGain);
           float alpha = max(c.r, max(c.g, c.b));
@@ -1256,7 +1259,7 @@ export class PhotoFireworks {
       targets.push({
         positions,
         colors: photo.colors,
-        pointSize: Math.min(4.2, Math.max(2.2, spacing * 1.02)),
+        pointSize: Math.min(4.8, Math.max(2.6, spacing * 1.28)),
         rect,
         glowMap: this._glowTextures[i] || this._glowDummy,
       });
@@ -1687,7 +1690,7 @@ export class PhotoFireworks {
         + localLuma[y1 * sw + x0] * w01 + localLuma[y1 * sw + x1] * w11;
       const detail = THREE.MathUtils.clamp(
         1 + detailGain * (luma - local) / Math.max(0.22, luma),
-        0.55,
+        0.68,
         1.75
       );
       r = clamp01(r * detail);

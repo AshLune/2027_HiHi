@@ -1140,7 +1140,11 @@ export class PhotorealPyroEngine {
         vz,
         start,
         dying,
-        0.62 + rnd() * 0.36,
+        // Short enough that the last embers die before the next photo bursts (the
+        // tightest burst gap is 1.764s and release happens at 1.04s), so they never
+        // linger as a ghost outline under the next image while still falling like
+        // ordinary shell sparks after release.
+        0.50 + rnd() * 0.18,
         1.65 + rnd() * 0.85,
         0.962 + rnd() * 0.012,
         6.0 + rnd() * 5.0,
