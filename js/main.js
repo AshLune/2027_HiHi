@@ -176,11 +176,6 @@ class FPVFireworksApp {
         const dx = pos.x - this.camera.position.x;
         const pan = THREE.MathUtils.clamp(dx / 85, -0.85, 0.85);
         this.music.playFireworkBoom(scale, pan, type);
-        const dist = pos.distanceTo(this.camera.position);
-        if (dist < 145 || type === 'shakuCrackle') {
-          const proximity = type === 'shakuCrackle' ? 1.0 : 1 - dist / 145;
-          this.director.addShake(proximity * (type === 'flyThroughCrown' || type === 'shakuCrackle' ? 0.78 : 0.42));
-        }
       },
       (pos, col, intensity) => this.horizon.setFlash(pos, col, intensity),
       (pos, isHero) => {
@@ -534,8 +529,9 @@ class FPVFireworksApp {
   }
 
   // Called by the pyro rocket at arrival. The live camera is handed to the star
-  // renderer as the world anchor; a digit-style ice/ray crown, boom and light
-  // shake mark the burst while the star bloom gathers into the photo.
+  // renderer as the world anchor; a digit-style ice/ray crown and boom mark the
+  // burst while the star bloom gathers into the photo. The camera itself stays
+  // steady (no shake kick).
   _onPhotoFireworkBurst(index, target, facing) {
     this.camera.updateMatrixWorld(true);
     this.photoFireworks.startPhotoFirework(index, target, this.camera);
@@ -543,8 +539,6 @@ class FPVFireworksApp {
 
     const pan = THREE.MathUtils.clamp((target.x - this.camera.position.x) / 85, -0.85, 0.85);
     this.music.playFireworkBoom(1.52, pan, 'kamuroWillow');
-    this.director.addShake(0.30);
-
     const round3 = (v) => Math.round(v * 1000) / 1000;
     const audioTime = this.music.getCurrentTime();
     this._photoBurstHistory.push({

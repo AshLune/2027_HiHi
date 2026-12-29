@@ -200,11 +200,6 @@ export class FPVDroneDirector {
     this.freeSpeed = 44;
     this.keys = { w: false, s: false, a: false, d: false };
 
-    this.shake = 0;
-    this.fovKick = 0;
-    this.rollKick = 0;
-    this._rollKickSign = 1;
-
     this.steerX = 0;
     this.steerY = 0;
     this.targetSteerX = 0;
@@ -326,9 +321,6 @@ export class FPVDroneDirector {
       this.finaleAnchor = null;
       this.finaleBasis = null;
       this.manual2027Timer = 0;
-      this.shake = 0;
-      this.fovKick = 0;
-      this.rollKick = 0;
     }
   }
 
@@ -409,15 +401,9 @@ export class FPVDroneDirector {
     if (k in this.keys) this.keys[k] = down;
   }
 
-  addShake(amount) {
-    this.shake = Math.min(1.85, this.shake + amount);
-  }
-
-  triggerCuePunch(strength = 1.0) {
-    this.fovKick = Math.min(8.5, this.fovKick + 4.8 * strength);
-    this.shake = Math.min(1.65, this.shake + 0.52 * strength);
-    this._rollKickSign *= -1;
-    this.rollKick = THREE.MathUtils.clamp(this.rollKick + this._rollKickSign * 0.085 * strength, -0.15, 0.15);
+  // Camera-stable cue pulse: keep the HUD/timeline pulse callback, but do not
+  // kick camera shake, FOV or roll. The FPV view must stay steady.
+  triggerCueHit(strength = 1.0) {
     this.onCueHit(strength);
   }
 
@@ -430,7 +416,7 @@ export class FPVDroneDirector {
     const pal = forcedPal || RANDOM_PALS[Math.floor(Math.random() * RANDOM_PALS.length)];
     if (instant) {
       this.pyro.detonate(target, type, 1.38, pal, this.camera.quaternion.clone());
-      this.triggerCuePunch(0.55);
+      this.triggerCueHit(0.55);
     } else {
       const startPos = target.clone();
       startPos.y = WATER_Y + 4;
@@ -443,7 +429,7 @@ export class FPVDroneDirector {
         palette: pal,
         flightTime: 0.48,
         facingQuat: this.camera.quaternion.clone(),
-        onDetonate: () => this.triggerCuePunch(0.50),
+        onDetonate: () => this.triggerCueHit(0.50),
       });
     }
   }
@@ -473,7 +459,7 @@ export class FPVDroneDirector {
     const center = this.camera.position.clone().addScaledVector(forward, 146);
     center.y = Math.max(center.y + 12, 18);
     this.pyro.launchWaterfrontWave(center, right, 1.28);
-    this.triggerCuePunch(0.75);
+    this.triggerCueHit(0.75);
   }
 
   // BOLD HEITI `2027` CLIMAX:
@@ -703,11 +689,11 @@ export class FPVDroneDirector {
       return;
     }
     if (c.punchOnly2027) {
-      this.triggerCuePunch(c.punch || 1.15);
+      this.triggerCueHit(c.punch || 1.15);
       return;
     }
 
-    const onPunchDetonate = c.heavy ? () => this.triggerCuePunch(c.punch || 0.85) : null;
+    const onPunchDetonate = c.heavy ? () => this.triggerCueHit(c.punch || 0.85) : null;
 
     if (c.countdownDigit) {
       this._launchCountdownDigit(c, flight, onPunchDetonate);
@@ -996,33 +982,18 @@ export class FPVDroneDirector {
     if (this.manual2027Timer > 0) this.manual2027Timer = Math.max(0, this.manual2027Timer - dt);
     this.inVocalSlowMo = this.mode === 'cruise' && this.loopTime >= VOCAL_SLOWMO_START && this.loopTime < VOCAL_SLOWMO_END;
 
-    this.fovKick *= Math.pow(0.84, dt * 60);
-    this.rollKick *= Math.pow(0.88, dt * 60);
-    this.shake = Math.max(0, this.shake - dt * 2.1);
-
     this.steerX = THREE.MathUtils.lerp(this.steerX, this.targetSteerX, Math.min(1, dt * 5.2));
     this.steerY = THREE.MathUtils.lerp(this.steerY, this.targetSteerY, Math.min(1, dt * 5.2));
     this.lookYawOffset = THREE.MathUtils.lerp(this.lookYawOffset, this.targetLookYawOffset, Math.min(1, dt * 6.5));
     this.lookPitchOffset = THREE.MathUtils.lerp(this.lookPitchOffset, this.targetLookPitchOffset, Math.min(1, dt * 6.5));
 
-    // Authentic FPV racing-drone shockwave shake + subtle continuous high-speed wind buffeting!
-    // Calms cleanly during Vocal Slow-Mo and late 2027 afterglow so emotion breathes while flight feels visceral!
+    // Camera stabilization: no procedural wind tremor, explosion shake, or
+    // punch kicks are applied. Only the smooth choreographed path, steering /
+    // look input and the slow-mo FOV pull remain.
     const loopReturnP =
       this._isShowMode() && !snap && this.manual2027Timer <= 0 && this.loopTime >= LOOP_RETURN_START
         ? smootherstep((this.loopTime - LOOP_RETURN_START) / (LOOP_DURATION - LOOP_RETURN_START))
         : 0;
-    const isCalmFlight = this.inVocalSlowMo || this.loopTime >= FINALE_START + 4.11;
-    const windTremor = loopReturnP > 0
-      ? THREE.MathUtils.lerp(0.08, 0.22, loopReturnP)
-      : isCalmFlight
-        ? 0.04
-        : this.loopTime >= FINALE_START
-          ? 0.08
-          : 0.22;
-    const totalShake = this.shake * 1.15 + windTremor;
-    const sx = (Math.sin(elapsed * 43.0) + Math.cos(elapsed * 67.0) * 0.55 + Math.sin(elapsed * 19.0) * 0.35) * totalShake;
-    const sy = (Math.cos(elapsed * 49.0) + Math.sin(elapsed * 73.0) * 0.55 + Math.cos(elapsed * 23.0) * 0.35) * totalShake;
-    const shakeRoll = Math.sin(elapsed * 31.0) * this.shake * 0.022;
 
     if (this.mode === 'xiaoyao') {
       const keyYaw = (this.keys.a ? 1 : 0) - (this.keys.d ? 1 : 0);
@@ -1036,7 +1007,7 @@ export class FPVDroneDirector {
       const targetSpd = brake ? 8 : turbo ? 96 : 46;
       this.freeSpeed = THREE.MathUtils.lerp(this.freeSpeed, targetSpd, Math.min(1, dt * 4.5));
 
-      const targetRoll = THREE.MathUtils.clamp(yawInput * 0.45, -0.55, 0.55) + this.rollKick;
+      const targetRoll = THREE.MathUtils.clamp(yawInput * 0.45, -0.55, 0.55);
       this.curRoll = THREE.MathUtils.lerp(this.curRoll, targetRoll, Math.min(1, dt * 6.0));
 
       const euler = new THREE.Euler(this.freePitch, this.freeYaw, this.curRoll, 'YXZ');
@@ -1051,10 +1022,10 @@ export class FPVDroneDirector {
         this.curPos.z *= 540 / horizR;
       }
 
-      const desiredFov = (turbo ? 90 : brake ? 70 : 78) + this.fovKick;
+      const desiredFov = turbo ? 90 : brake ? 70 : 78;
       this.curFov = THREE.MathUtils.lerp(this.curFov, desiredFov, Math.min(1, dt * 8.0));
 
-      this.camera.position.set(this.curPos.x + sx, this.curPos.y + sy, this.curPos.z);
+      this.camera.position.copy(this.curPos);
       this.camera.quaternion.copy(this._q);
     } else {
       // The 2027 beams lift off before the nominal 59.0s formation, so start the
@@ -1125,10 +1096,10 @@ export class FPVDroneDirector {
         desiredLook.lerp(countdownLook, countdownLockP);
       }
 
-      const normalRoll = pose.choreoRoll - this.steerX * 0.12 + this.rollKick + shakeRoll;
-      const desiredRoll = isFinale ? shakeRoll : THREE.MathUtils.lerp(normalRoll, shakeRoll, countdownLockP);
+      const normalRoll = pose.choreoRoll - this.steerX * 0.12;
+      const desiredRoll = isFinale ? 0 : THREE.MathUtils.lerp(normalRoll, 0, countdownLockP);
       const slowFovPull = this.inVocalSlowMo || brake ? -5.0 : 0;
-      const desiredFov = (turbo ? 85 : pose.baseFov) + this.fovKick + slowFovPull;
+      const desiredFov = (turbo ? 85 : pose.baseFov) + slowFovPull;
       let finalRoll = desiredRoll;
       let finalFov = desiredFov;
 
@@ -1145,8 +1116,8 @@ export class FPVDroneDirector {
           .addScaledVector(openPose.gazeFwd, 120)
           .addScaledVector(openPose.gazeRight, this.steerX * 9.0)
           .addScaledVector(openPose.gazeUp, this.steerY * 6.5);
-        const openRoll = openPose.choreoRoll - this.steerX * 0.12 + this.rollKick + shakeRoll;
-        const openFov = (turbo ? 85 : openPose.baseFov) + this.fovKick + slowFovPull;
+        const openRoll = openPose.choreoRoll - this.steerX * 0.12;
+        const openFov = (turbo ? 85 : openPose.baseFov) + slowFovPull;
         desiredPos.lerp(openPos, loopReturnP);
         desiredLook.lerp(openLook, loopReturnP);
         finalRoll = THREE.MathUtils.lerp(desiredRoll, openRoll, loopReturnP);
@@ -1159,7 +1130,7 @@ export class FPVDroneDirector {
       this.curRoll = THREE.MathUtils.lerp(this.curRoll, finalRoll, snap ? 1 : Math.min(1, dt * 5.8));
       this.curFov = THREE.MathUtils.lerp(this.curFov, finalFov, snap ? 1 : Math.min(1, dt * 8.5));
 
-      this.camera.position.set(this.curPos.x + sx, this.curPos.y + sy, this.curPos.z);
+      this.camera.position.copy(this.curPos);
       this._mat.lookAt(this.camera.position, this.curLook, this._up);
       this._q.setFromRotationMatrix(this._mat);
       this.camera.quaternion.copy(this._q);
