@@ -24,6 +24,12 @@ import {
 //      (celebratory & abundant, NEVER blocking `2027`!) fading gracefully into warm falling embers!
 //      In the last ~2.5s the camera eases from the 2027 display back to the opening
 //      pose, so wrapping to 0s continues the same move instead of hard-cutting.
+//      Cruise laps that do NOT carry the 跨越2027 module (the second lap onward,
+//      and the lap after a manual module replay) fill this slot with ordinary
+//      replacement fireworks instead: restored ambient pairs at 52.14/54.45/55.62s,
+//      a bridge pair at 57.38s, and four symmetric left/right/skyline finale waves
+//      at 59.15/60.12/61.05/61.92s. Those laps have no 2027 glyph, countdown,
+//      camera lock or finale bloom; their embers ease into the 62.5s return.
 //
 // Four fly-through crown fireworks have nominal anchors at 12.56s, 23.56s, 36.56s
 // and 48.56s (shifted with the BGM's 0.44s lead-in trim). At runtime main.js
@@ -170,6 +176,27 @@ const TIMELINE_CUES = [
   // the bottom-right manual trigger replays it at that same embedded position.
 ];
 
+// Module-free laps (the second and all later cruise laps, plus any lap after the
+// one automatic module has been consumed) get ordinary fireworks in the slot
+// where 跨越2027 would otherwise play. The first three restore the ambient cues
+// removed from the 65s show when the countdown needed a clean sky
+// (52.14 / 54.45 / 55.62s). The closing waves use the existing symmetric
+// left-flank + mirror-flank + distant-skyline formation so the stretch still
+// builds to a finale, without the 2027 glyph, countdown, camera lock or finale
+// bloom. A fast bridge wave at 57.38s keeps the rhythm going between the
+// restored pair shells and the finale. These cues are suppressed on any lap
+// carrying the module (the first lap or a manual replay).
+const MODULE_FREE_CUES = [
+  {at: 52.14,flight: 0.72,dist: 168,lat: 70,up: 12,type: 'chrysanthemum',pal: 'crimsonGold',scale: 1.56,startShift: 18,twinType: 'spiralGalaxy',twinPal: 'amethystGold',twinLat: -68},
+  {at: 54.45,flight: 0.70,dist: 174,lat: -76,up: 22,type: 'peonyRing',pal: 'sapphireCyan',scale: 1.54,startShift: -18,twinType: 'kamuroWillow',twinPal: 'kamuroGold',twinLat: 76},
+  {at: 55.62,flight: 0.72,dist: 178,lat: -72,up: 16,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.6,startShift: -18,twinType: 'chrysanthemum',twinPal: 'titaniumWhite',twinLat: 72},
+  {at: 57.38,flight: 0.74,dist: 160,lat: 66,up: 16,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.5,startShift: 16,heavy: true,punch: 0.88,twinType: 'peonyRing',twinPal: 'sakuraRose',twinLat: -66,far: {dist: 310,lat: 0,up: 34,type: 'chrysanthemum',pal: 'kamuroGold',scale: 1.72}},
+  {at: 59.15,flight: 0.86,finaleFlank: true,heavy: true,punch: 0.98,dist: 240,lat: -94,mirrorLat: 94,up: 30,type: 'chrysanthemum',pal: 'kamuroGold',scale: 1.30,mirrorType: 'peonyRing',mirrorPal: 'titaniumWhite',centerFar: {dist: 305,lat: 0,up: -16,type: 'chrysanthemum',pal: 'crimsonGold',scale: 1.16}},
+  {at: 60.12,flight: 0.84,finaleFlank: true,heavy: true,punch: 1.06,dist: 236,lat: -90,mirrorLat: 90,up: 32,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.32,mirrorType: 'chrysanthemum',mirrorPal: 'emeraldGold',centerFar: {dist: 305,lat: 0,up: -14,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.18}},
+  {at: 61.05,flight: 0.82,finaleFlank: true,heavy: true,punch: 1.02,dist: 234,lat: -92,mirrorLat: 92,up: 30,type: 'heartBurst',pal: 'sakuraRose',scale: 1.26,mirrorType: 'peonyRing',mirrorPal: 'amethystGold',centerFar: {dist: 305,lat: 0,up: -15,type: 'chrysanthemum',pal: 'kamuroGold',scale: 1.16}},
+  {at: 61.92,flight: 0.80,finaleFlank: true,heavy: true,punch: 1.08,dist: 240,lat: -94,mirrorLat: 94,up: 31,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.34,mirrorType: 'chrysanthemum',mirrorPal: 'crimsonGold',centerFar: {dist: 305,lat: 0,up: -16,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.20}},
+].map((c) => ({ ...c, moduleFreeOnly: true }));
+
 const RANDOM_TYPES = ['chrysanthemum', 'kamuroWillow', 'strobeWillow', 'peonyRing', 'heartBurst', 'spiralGalaxy', 'flyThroughCrown'];
 const RANDOM_PALS = ['kamuroGold', 'crimsonGold', 'titaniumWhite', 'sakuraRose', 'sapphireCyan', 'amethystGold', 'emeraldGold', 'amberCopper'];
 
@@ -218,7 +245,7 @@ export class FPVDroneDirector {
     this.targetSteerX = 0;
     this.targetSteerY = 0;
 
-    this.cues = [...TIMELINE_CUES, ...CROSSING_2027_CUES].map((c) => {
+    this.cues = [...TIMELINE_CUES, ...CROSSING_2027_CUES, ...MODULE_FREE_CUES].map((c) => {
       const cue = {
         ...c,
         launchT: c.launchT !== undefined ? c.launchT : Math.max(0.0, c.at - (c.flight || 0)),
@@ -232,7 +259,7 @@ export class FPVDroneDirector {
     });
     this.firedInCycle = new Set();
     this.finaleAnchor = null;
-    this.finaleBasis = null; // Stores exact level right/up/fwd basis of `2027` for symmetrical flanking fireworks!
+    this.finaleBasis = null; // Level right/up/fwd basis for the 2027 hold and symmetric module-free finale waves!
     this.manual2027Timer = 0;
     this.flythroughBeatResolver = null;
     this.finaleBeatResolver = null;
@@ -751,7 +778,9 @@ export class FPVDroneDirector {
       return;
     }
 
-    // CELEBRATORY FINALE FIREWORKS AROUND `2027` (Left Flank + Right Mirror Flank + Distant Skyline Center!)
+    // CELEBRATORY FINALE WAVES (Left Flank + Right Mirror Flank + Distant Skyline Center!)
+    // Used around `2027` and, on module-free laps, as the replacement finale. Follow
+    // the real portrait aspect so the pair still sits inside a phone's narrow frame.
     if (c.finaleFlank) {
       const b = this.finaleBasis || {
         origin: this.camera.position.clone(),
@@ -786,7 +815,7 @@ export class FPVDroneDirector {
         });
       };
 
-      const aspectSpan = THREE.MathUtils.clamp(this.camera.aspect, 0.90, 1.45);
+      const aspectSpan = THREE.MathUtils.clamp(this.camera.aspect, 0.42, 1.45);
       const flankLat = (c.lat || -94) * aspectSpan;
       spawnFlank(c.dist || 240, flankLat, c.up || 30, c.type || 'chrysanthemum', c.pal || 'kamuroGold', c.scale || 1.28, 0, true, onPunchDetonate);
       if (c.mirrorLat !== undefined) {
@@ -814,12 +843,19 @@ export class FPVDroneDirector {
     const facing = new THREE.Quaternion().setFromRotationMatrix(
       new THREE.Matrix4().lookAt(pose.pos, pose.pos.clone().addScaledVector(pose.gazeFwd, 120), this._up)
     );
+    // The restored module-free pair shells use the original wide lateral offsets
+    // on landscape screens. On a phone's narrow frame those offsets would land
+    // outside the viewport, so pull only those replacement cues inward by aspect.
+    const lateralScale =
+      c.moduleFreeOnly && this.camera.aspect < 0.9
+        ? THREE.MathUtils.clamp(this.camera.aspect / 1.1, 0.42, 1.0)
+        : 1;
 
     if (c.isDistant) {
       const farPos = pose.pos
         .clone()
         .addScaledVector(pose.gazeFwd, c.dist || 295)
-        .addScaledVector(pose.gazeRight, c.lat || 0)
+        .addScaledVector(pose.gazeRight, (c.lat || 0) * lateralScale)
         .addScaledVector(pose.gazeUp, c.up || 32);
       farPos.y = Math.max(farPos.y, 12);
       const farStart = farPos.clone();
@@ -839,7 +875,7 @@ export class FPVDroneDirector {
     const pos = pose.pos
       .clone()
       .addScaledVector(pose.gazeFwd, c.dist || 128)
-      .addScaledVector(pose.gazeRight, c.lat || 0)
+      .addScaledVector(pose.gazeRight, (c.lat || 0) * lateralScale)
       .addScaledVector(pose.gazeUp, c.up !== undefined ? c.up : 10);
     pos.y = c.allowLow ? Math.max(pos.y, WATER_Y + 42) : Math.max(pos.y, 6);
 
@@ -860,7 +896,7 @@ export class FPVDroneDirector {
 
     const startPos = pos.clone();
     startPos.y = WATER_Y + 4;
-    if (c.startShift) startPos.addScaledVector(pose.gazeRight, c.startShift);
+    if (c.startShift) startPos.addScaledVector(pose.gazeRight, c.startShift * lateralScale);
 
     this.pyro.launchRocket(pos, {
       startPos,
@@ -869,12 +905,12 @@ export class FPVDroneDirector {
       palette: c.pal,
       flightTime: flight || 0.74,
       facingQuat: facing.clone(),
-      curveArcX: (c.lat || 0) * 0.14,
+      curveArcX: (c.lat || 0) * lateralScale * 0.14,
       onDetonate: onPunchDetonate,
     });
 
     if (c.twinType) {
-      const twinLat = c.twinLat !== undefined ? c.twinLat : -(c.lat || 32);
+      const twinLat = (c.twinLat !== undefined ? c.twinLat : -(c.lat || 32)) * lateralScale;
       const twinPos = pose.pos
         .clone()
         .addScaledVector(pose.gazeFwd, (c.dist || 128) + 12)
@@ -883,7 +919,7 @@ export class FPVDroneDirector {
       twinPos.y = Math.max(twinPos.y, 8);
       const twinStart = twinPos.clone();
       twinStart.y = WATER_Y + 4;
-      twinStart.addScaledVector(pose.gazeRight, twinLat > 0 ? 12 : -12);
+      twinStart.addScaledVector(pose.gazeRight, (twinLat > 0 ? 12 : -12) * lateralScale);
       this.pyro.launchRocket(twinPos, {
         startPos: twinStart,
         type: c.twinType,
@@ -896,7 +932,7 @@ export class FPVDroneDirector {
     }
 
     if (c.thirdType) {
-      const thirdLat = c.thirdLat !== undefined ? c.thirdLat : 36;
+      const thirdLat = (c.thirdLat !== undefined ? c.thirdLat : 36) * lateralScale;
       const thirdPos = pose.pos
         .clone()
         .addScaledVector(pose.gazeFwd, (c.dist || 128) + 16)
@@ -905,7 +941,7 @@ export class FPVDroneDirector {
       thirdPos.y = Math.max(thirdPos.y, 8);
       const thirdStart = thirdPos.clone();
       thirdStart.y = WATER_Y + 4;
-      thirdStart.addScaledVector(pose.gazeRight, thirdLat > 0 ? 14 : -14);
+      thirdStart.addScaledVector(pose.gazeRight, (thirdLat > 0 ? 14 : -14) * lateralScale);
       this.pyro.launchRocket(thirdPos, {
         startPos: thirdStart,
         type: c.thirdType,
@@ -921,7 +957,7 @@ export class FPVDroneDirector {
       const farPos = pose.pos
         .clone()
         .addScaledVector(pose.gazeFwd, c.far.dist || 295)
-        .addScaledVector(pose.gazeRight, c.far.lat || 60)
+        .addScaledVector(pose.gazeRight, (c.far.lat || 60) * lateralScale)
         .addScaledVector(pose.gazeUp, c.far.up || 32);
       farPos.y = Math.max(farPos.y, 12);
       const farStart = farPos.clone();
@@ -970,6 +1006,7 @@ export class FPVDroneDirector {
     if (this._isShowMode()) {
       this.cues.forEach((c, idx) => {
         if (c.finaleBeatGroup && !this.isCrossing2027Lap()) return;
+        if (c.moduleFreeOnly && this.isCrossing2027Lap()) return;
         if (c.at < this.loopTime - 0.08) {
           this.firedInCycle.add(idx);
         } else if (c.launchT <= this.loopTime && c.at > this.loopTime) {
@@ -1185,6 +1222,7 @@ export class FPVDroneDirector {
     for (let i = 0; i < this.cues.length; i++) {
       const c = this.cues[i];
       if (c.finaleBeatGroup && !this.isCrossing2027Lap()) continue;
+      if (c.moduleFreeOnly && this.isCrossing2027Lap()) continue;
       if (!this.firedInCycle.has(i) && this.loopTime >= c.launchT && (this.loopTime - c.launchT < 0.40 || this.prevLoopTime <= c.launchT)) {
         this.firedInCycle.add(i);
         this._launchCueWithBeatSync(c);
