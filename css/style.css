@@ -76,11 +76,11 @@ body.perf-tier-3 #gesture-guide {
   height: 100%;
   cursor: default;
 }
-/* Manual triggers (salvo + 跨年) step aside while the photo fireworks own the
-   sky. Timeline tabs, 换照片 and photo input guards stay available; switching
-   the timeline from the top-right tabs still clears the photo sequence. */
+/* Manual triggers (salvo + 跨越2027) step aside while the photo fireworks own the
+   sky. Timeline tabs (巡航 / 逍遥), 换照片 and photo input guards stay available;
+   switching the timeline from the top-right tabs still clears the photo sequence. */
 body.photo-fireworks-mode #btn-salvo,
-body.photo-fireworks-mode #btn-newyear {
+body.photo-fireworks-mode #btn-crossing2027 {
   opacity: 0.28;
   pointer-events: none;
 }

@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { WATER_Y } from './skyHorizon.js';
+import {
+  CROSSING_2027_CUES,
+  CROSSING_2027_LEAD_IN,
+  CROSSING_2027_NAME,
+  CROSSING_2027_START,
+} from './crossing2027.js';
 
 // CINEMA-DIRECTED MULTI-ANGLE FPV CRUISE — 65s TIMELINE (retimed from the original 30s show)
 // The original hand-authored camera route and firework set are stretched/retimed across a 65s cruise:
@@ -36,12 +42,13 @@ export const VOCAL_SLOWMO_END = 38.1;
 // The last stretch of the finale eases the camera from the 2027 display back to
 // the opening pose, so the 65s loop wrap is a continuous move instead of a cut.
 const LOOP_RETURN_START = FINALE_START + 3.5;
-// The whole countdown + `2027` block is prepared once per lap, just before the
-// first numeral launches. main.js reads the live audio clock and may shift the
-// block earlier/later within the bounds below so `2027` rises on a strong hit;
-// every numeral stays exactly one second apart. Without an audio clock the
-// first-lap beat-locked placement is used as a graceful fallback.
-const FINALE_PLAN_START = 52.5;
+// The embedded 跨越2027 module is prepared just before the camera hand-over to
+// its framing. That happens on the page's first cruise lap (or when the manual
+// trigger arms a later lap); main.js reads the live audio clock and may shift
+// the whole module (including module local 0) within the bounds below so `2027`
+// rises on a strong hit. Every numeral stays exactly one second apart. This is
+// the camera/beat lead-in before module local 0, not a module firework.
+const FINALE_PLAN_START = CROSSING_2027_LEAD_IN;
 const FINALE_BEAT_MAX_SHIFT = 0.65;
 const FINALE_BEAT_MAX_EARLY = 0.45;
 // Post-trim first lap: the strong 2027 launch hit sits just before the 59.00s
@@ -55,16 +62,11 @@ const FINALE_BEAT_FALLBACK_SHIFT = -0.043;
 const COUNTDOWN_CAMERA_START = FINALE_PLAN_START + 0.05;
 const COUNTDOWN_CAMERA_LOCK_LEAD = 0.25;
 
-// 【跨年】 timeline: the countdown + `2027` finale as its own repeating segment.
-// It starts at the same lead-in as the full show's finale (the camera hand-over
-// just before numeral 5) and, at the 65s lap boundary, wraps straight back to
-// that lead-in instead of replaying the flight and photo acts.
-export const NEWYEAR_START = FINALE_PLAN_START;
-// The dedicated timeline has to restart its countdown on a clean sky, so it
-// fades the previous `2027` and its afterglow during the loop return. This only
-// touches effects already in the sky and finishes before the 65s wrap.
-const NEWYEAR_GLOW_FADE_START = LOOP_RETURN_START + 0.5;
-const NEWYEAR_GLOW_FADE_SEC = 1.75;
+// 跨越2027 is a self-contained time module (see js/crossing2027.js), not a
+// timeline. It is embedded at the end of the cruise lap and ends with the 65s
+// lap. The module's own local 0 is the numeral 5 lift-off at CROSSING_2027_START;
+// FINALE_PLAN_START above is the cruise camera lead-in before that zero.
+// There is no separate module timeline/mode and no module loop to fade into.
 
 // Original choreography timing (legacy seconds) mapped onto the new 65s timeline:
 // pre-finale 0–24.25s -> 0–59.0s; finale 24.25–30.025s -> 59.0–65.0s.
@@ -147,24 +149,11 @@ const TIMELINE_CUES = [
   {at: 45.837,flight: 0.52,dist: 126,lat: 0,up: 17,photo: 4,startShift: 0,curveArcX: 0},
   {at: 48.56,flight: 0.78,dist: 90,lat: 0,up: 2,type: 'flyThroughCrown',pal: 'amberCopper',scale: 1.5,heavy: true,punch: 1.04,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -46,far: {dist: 305,lat: 72,up: 32,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.7}},
   {at: 49.83,flight: 0.7,dist: 172,lat: 72,up: 18,type: 'chrysanthemum',pal: 'emeraldGold',scale: 1.52,startShift: 18,twinType: 'spiralGalaxy',twinPal: 'amethystGold',twinLat: -72},
-  // 5→1 spark-numeral countdown, one numeral per second. These are nominal times:
-  // the whole countdown + `2027` block shifts together by -0.45–+0.65s at runtime
-  // so the `2027` launch lands on a strong BGM beat while the 1s cadence never changes.
-  // The former 52.14s, 54.45s and 55.62s ambient cues are removed so the single
-  // numerals stay clean and easy to read against the night sky.
-  {at: 54,flight: 0.68,countdownDigit: 5,heavy: true,punch: 0.55},
-  {at: 55,flight: 0.68,countdownDigit: 4,heavy: true,punch: 0.55},
-  {at: 56,flight: 0.68,countdownDigit: 3,heavy: true,punch: 0.55},
-  {at: 57,flight: 0.68,countdownDigit: 2,heavy: true,punch: 0.55},
-  {at: 58,flight: 0.68,countdownDigit: 1,heavy: true,punch: 0.55},
-  // `2027` base timing (before the shared beat shift): launch at 59.00s,
-  // formation 59.72s, golden Shaku 60.26s, closing punch 60.82s. After trimming
-  // the 0.44s BGM lead-in, the first-lap shift is ~-0.04s, putting these on the
-  // 58.96 / 59.68 / 60.22 / 60.78s musical hits while the loop return stays at 62.50s.
-  {at: 59.72,flight: 0.72,launch4Beams2027: true},
-  {at: 59.76,flight: 0,punchOnly2027: true,heavy: true,punch: 1.15},
-  {at: 60.263,flight: 0.72,finaleShaku: true,dist: 184,lat: 0,up: 6,scale: 1.48},
-  {at: 60.821,flight: 0,punchOnly2027: true,heavy: true,punch: 1.15}
+  // The final 5→1 countdown + `2027` block is deliberately NOT in this list. It
+  // lives in js/crossing2027.js as the self-contained 跨越2027 module (module
+  // local 0 = numeral 5 lift-off) and is appended to this.cues in the
+  // constructor. It only embeds at the end of the page's first 巡航 lap, or when
+  // the bottom-right manual trigger replays it at that same embedded position.
 ];
 
 const RANDOM_TYPES = ['chrysanthemum', 'kamuroWillow', 'strobeWillow', 'peonyRing', 'heartBurst', 'spiralGalaxy', 'flyThroughCrown'];
@@ -182,9 +171,11 @@ export class FPVDroneDirector {
     this.spline = new THREE.CatmullRomCurve3(FPV_WAYPOINTS, true, 'centripetal', 0.45);
 
     this.mode = 'cruise';
-    // 巡航 carries the 跨年 finale only at the end of the first lap after
-    // entering the show; later laps keep the flight + photo loop and omit it.
-    this._cruiseFinaleEnabled = true;
+    // 跨越2027 embeds automatically exactly once per page load: at the end of
+    // the first cruise lap. After that, only the manual button may arm it again
+    // (for the current lap). Re-entering 巡航 must not re-arm the auto trigger.
+    this._crossing2027AutoPending = true;
+    this._crossing2027Enabled = true;
     this.loopTime = 0;
     this.prevLoopTime = 0;
     this.inVocalSlowMo = false;
@@ -214,10 +205,10 @@ export class FPVDroneDirector {
     this.targetSteerX = 0;
     this.targetSteerY = 0;
 
-    this.cues = TIMELINE_CUES.map((c) => {
+    this.cues = [...TIMELINE_CUES, ...CROSSING_2027_CUES].map((c) => {
       const cue = {
         ...c,
-        launchT: Math.max(0.0, c.at - (c.flight || 0)),
+        launchT: c.launchT !== undefined ? c.launchT : Math.max(0.0, c.at - (c.flight || 0)),
       };
       if (isFinaleBeatGroupCue(c)) {
         cue.finaleBeatGroup = true;
@@ -240,7 +231,6 @@ export class FPVDroneDirector {
     this._finaleShift = 0;
     this.lastFinalePlan = null;
     this._countdownCenter = null;
-    this._newyearFadeDone = false;
 
     this._p = new THREE.Vector3();
     this._pNext = new THREE.Vector3();
@@ -319,7 +309,9 @@ export class FPVDroneDirector {
   setMode(newMode) {
     if (newMode === this.mode) return;
     this.mode = newMode;
-    this._cruiseFinaleEnabled = newMode === 'cruise';
+    // Only the page's first cruise lap auto-carries the module; once the single
+    // automatic opportunity is consumed, re-entering 巡航 stays module-free.
+    this._crossing2027Enabled = newMode === 'cruise' && this._crossing2027AutoPending;
     this._resetFinaleBeatPlan();
     if (newMode === 'xiaoyao') {
       const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
@@ -335,17 +327,38 @@ export class FPVDroneDirector {
     }
   }
 
-  // 巡航 (full 65s show) and 跨年 (countdown + 2027 only) both advance the show
-  // clock and fire choreographed cues; 逍遥 hands the camera to free flight.
+  // 巡航 advances the 65s show clock and fires choreographed cues; 逍遥 hands
+  // the camera to free flight. 跨越2027 is not a mode: it is a module embedded in
+  // a cruise lap.
   _isShowMode() {
-    return this.mode === 'cruise' || this.mode === 'newyear';
+    return this.mode === 'cruise';
   }
 
-  // 巡航 only carries the countdown + `2027` finale at the end of its first lap
-  // after entering the show; subsequent 巡航 laps skip it. The dedicated 跨年
-  // timeline (and the bottom-right manual trigger) always plays the finale.
-  isFinaleLap() {
-    return this.mode === 'newyear' || (this.mode === 'cruise' && this._cruiseFinaleEnabled);
+  // True when the current cruise lap carries the embedded 跨越2027 module: the
+  // page's first cruise lap (one automatic trigger) or a lap armed manually.
+  isCrossing2027Lap() {
+    return this.mode === 'cruise' && this._crossing2027Enabled;
+  }
+
+  // Manual trigger only: let the current cruise lap carry the module. main.js
+  // switches to 巡航 if needed, clears the sky and jumps to the module's camera
+  // lead-in; the module then plays at the end of that same cruise lap.
+  armCrossing2027() {
+    this._crossing2027Enabled = true;
+  }
+
+  // True until the single automatic first-lap embedding has been consumed (or
+  // pre-empted by a manual replay). Re-entering 巡航 never re-arms it.
+  isCrossing2027AutoPending() {
+    return this._crossing2027AutoPending;
+  }
+
+  // Module-local clock: 0 at the countdown "5" lift-off. Negative values are the
+  // cruise camera hand-over pre-roll before local 0. Null when this lap has no
+  // module plan (after the single auto trigger, later laps, or 逍遥).
+  getCrossing2027Time() {
+    if (!this.isCrossing2027Lap() || !this._finalePlanReady) return null;
+    return this.loopTime - (CROSSING_2027_START + this._finaleShift);
   }
 
   seedOpeningVolley() {
@@ -527,8 +540,12 @@ export class FPVDroneDirector {
   }
 
   _prepareFinaleBeatPlan() {
-    if (this._finalePlanReady || !this.isFinaleLap()) return;
+    if (this._finalePlanReady || !this.isCrossing2027Lap()) return;
     this._finalePlanReady = true;
+    // The module is now actually starting (auto on the first lap, or manual).
+    // Consume the single automatic opportunity so leaving mid-module can never
+    // re-arm it on a later timeline re-entry.
+    this._crossing2027AutoPending = false;
 
     const resolved = this.finaleBeatResolver
       ? this.finaleBeatResolver(FINALE_START, this.loopTime)
@@ -549,6 +566,10 @@ export class FPVDroneDirector {
     const round3 = (v) => Math.round(v * 1000) / 1000;
     const group = this.cues.filter((c) => c.finaleBeatGroup);
     this.lastFinalePlan = {
+      module: CROSSING_2027_NAME,
+      moduleStart: round3(CROSSING_2027_START + shift),
+      moduleEnd: LOOP_DURATION,
+      moduleDuration: round3(LOOP_DURATION - (CROSSING_2027_START + shift)),
       shift: round3(shift),
       source: hasBeatShift ? resolved.source || 'beat' : 'fallback',
       accent: hasBeatShift && Number.isFinite(resolved.accent) ? Math.round(resolved.accent * 100) / 100 : 0,
@@ -920,20 +941,12 @@ export class FPVDroneDirector {
   }
 
   jumpTo(tSec) {
-    if (this.mode === 'newyear') {
-      // The dedicated 跨年 timeline only contains the finale segment, so any seek
-      // is mapped into [NEWYEAR_START, LOOP_DURATION).
-      const span = LOOP_DURATION - NEWYEAR_START;
-      this.loopTime = NEWYEAR_START + ((((tSec - NEWYEAR_START) % span) + span) % span);
-    } else {
-      this.loopTime = ((tSec % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
-    }
+    this.loopTime = ((tSec % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
     this.prevLoopTime = this.loopTime;
     this.firedInCycle.clear();
     this.manual2027Timer = 0;
     this._resetFinaleBeatPlan();
-    this._newyearFadeDone = false;
-    if (this.isFinaleLap() && this.loopTime >= FINALE_PLAN_START) {
+    if (this.isCrossing2027Lap() && this.loopTime >= FINALE_PLAN_START) {
       this._prepareFinaleBeatPlan();
     }
 
@@ -941,7 +954,7 @@ export class FPVDroneDirector {
 
     if (this._isShowMode()) {
       this.cues.forEach((c, idx) => {
-        if (c.finaleBeatGroup && !this.isFinaleLap()) return;
+        if (c.finaleBeatGroup && !this.isCrossing2027Lap()) return;
         if (c.at < this.loopTime - 0.08) {
           this.firedInCycle.add(idx);
         } else if (c.launchT <= this.loopTime && c.at > this.loopTime) {
@@ -958,34 +971,17 @@ export class FPVDroneDirector {
 
     if (!snap && this._isShowMode()) {
       this.loopTime += dt * speedMul;
-      if (this.mode === 'newyear') {
-        if (this.loopTime >= LOOP_DURATION) {
-          // 跨年 only repeats the finale: wrap straight back to the countdown
-          // lead-in and re-arm the beat plan for the fresh pass.
-          this.loopTime = NEWYEAR_START + (this.loopTime - LOOP_DURATION);
-          this.firedInCycle.clear();
-          this._resetFinaleBeatPlan();
-          this._newyearFadeDone = false;
-        }
-      } else if (this.loopTime >= LOOP_DURATION) {
+      if (this.loopTime >= LOOP_DURATION) {
         this.loopTime -= LOOP_DURATION;
         this.firedInCycle.clear();
         this._resetFinaleBeatPlan();
-        // First 巡航 lap ends with the 跨年 finale; every later lap omits it.
-        this._cruiseFinaleEnabled = false;
+        // The first lap's end is the one automatic 跨越2027 embedding; later
+        // cruise laps keep the same 65s loop but never auto-play the module.
+        this._crossing2027Enabled = false;
+        this._crossing2027AutoPending = false;
       }
-      if (this.isFinaleLap() && !this._finalePlanReady && this.loopTime >= FINALE_PLAN_START) {
+      if (this.isCrossing2027Lap() && !this._finalePlanReady && this.loopTime >= FINALE_PLAN_START) {
         this._prepareFinaleBeatPlan();
-      }
-      if (
-        this.mode === 'newyear' &&
-        !this._newyearFadeDone &&
-        this.loopTime >= NEWYEAR_GLOW_FADE_START
-      ) {
-        // Fade the old 2027 glyph and embers while the camera returns, so the
-        // next numeral 5 starts on a clean sky instead of over the old sign.
-        this._newyearFadeDone = true;
-        this.pyro.fadeSky(NEWYEAR_GLOW_FADE_SEC);
       }
     }
 
@@ -1055,7 +1051,7 @@ export class FPVDroneDirector {
     } else {
       // If the BGM-aligned finale launches slightly before the nominal 59.0s
       // boundary, start the finale camera treatment at the actual launch time.
-      const finaleLap = this.isFinaleLap();
+      const finaleLap = this.isCrossing2027Lap();
       const finaleGate = FINALE_START + Math.min(0, this._finaleShift || 0);
       const isFinale = this.manual2027Timer > 0 || (finaleLap && this.loopTime >= finaleGate);
       if (!isFinale) {
@@ -1127,12 +1123,11 @@ export class FPVDroneDirector {
       let finalFov = desiredFov;
 
       if (loopReturnP > 0) {
-        // Blend the fixed 2027 framing into the next lap's starting view: the
-        // 0s opening pose on 巡航, or the 52.5s lead-in pose on 跨年 (so the
-        // 65s → 52.5s wrap is a continuous move back into the countdown view).
-        // Easing is C2-continuous at both ends, so neither the swing out of
-        // 2027 nor the hand-off into the next pass starts with a jerk.
-        const openPose = this.getChoreographedPoseAt(this.mode === 'newyear' ? NEWYEAR_START : 0);
+        // Blend the fixed 2027 framing into the next lap's 0s opening pose. The
+        // module ends with the lap, so there is no separate module loop target;
+        // easing is C2-continuous at both ends, so neither the swing out of 2027
+        // nor the hand-off into the next lap starts with a jerk.
+        const openPose = this.getChoreographedPoseAt(0);
         const openPos = openPose.pos.clone().addScaledVector(openPose.baseRight, this.steerX * 6.0);
         openPos.y += this.steerY * 3.5;
         const openLook = openPos
@@ -1178,7 +1173,7 @@ export class FPVDroneDirector {
 
     for (let i = 0; i < this.cues.length; i++) {
       const c = this.cues[i];
-      if (c.finaleBeatGroup && !this.isFinaleLap()) continue;
+      if (c.finaleBeatGroup && !this.isCrossing2027Lap()) continue;
       if (!this.firedInCycle.has(i) && this.loopTime >= c.launchT && (this.loopTime - c.launchT < 0.40 || this.prevLoopTime <= c.launchT)) {
         this.firedInCycle.add(i);
         this._launchCueWithBeatSync(c);

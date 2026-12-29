@@ -1654,14 +1654,6 @@ export class PhotorealPyroEngine {
     this.bokehBoost = 0;
   }
 
-  // General "let the current sky fade" helper: existing sparks, rays, smoke and
-  // pending sub-bursts fade out within `fadeSec` while in-flight rockets keep
-  // their tails. The dedicated 跨年 timeline uses it so the previous `2027` and
-  // its afterglow are gone before the next countdown starts.
-  fadeSky(fadeSec = 0.55) {
-    this.beginPhotoSkyClear(fadeSec);
-  }
-
   // Gently clear earlier ambience as the first photo rocket lifts off so the sky is
   // clean by the time the first photo blossoms. Existing sparks, non-rocket rays and
   // smoke fade within `fadeSec`; rockets launched afterwards keep their tails, and

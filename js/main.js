@@ -6,7 +6,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { PhotorealPyroEngine } from './pyroEngine.js';
 import { NightSkyHorizon } from './skyHorizon.js';
-import { FPVDroneDirector, FINALE_START, NEWYEAR_START } from './fpvFlight.js';
+import { FPVDroneDirector, FINALE_START } from './fpvFlight.js';
+import { CROSSING_2027_LEAD_IN } from './crossing2027.js';
 import { PhotoFireworks } from './photoFireworks.js';
 import { MusicEngine } from './audio.js';
 import { HandGestureController } from './gestures.js';
@@ -230,10 +231,9 @@ class FPVFireworksApp {
     this.el = {
       timelinePulse: document.getElementById('timeline-pulse'),
       timelineCruise: document.getElementById('timeline-cruise'),
-      timelineNewYear: document.getElementById('timeline-newyear'),
       timelineXiaoyao: document.getElementById('timeline-xiaoyao'),
       btnSalvo: document.getElementById('btn-salvo'),
-      btnNewyear: document.getElementById('btn-newyear'),
+      btnCrossing2027: document.getElementById('btn-crossing2027'),
       btnPhotos: document.getElementById('btn-photos'),
       inpPhotos: document.getElementById('inp-photos'),
       btnGesture: document.getElementById('btn-gesture'),
@@ -246,7 +246,6 @@ class FPVFireworksApp {
     };
 
     this.el.timelineCruise.addEventListener('click', () => this._setTimeline('cruise'));
-    this.el.timelineNewYear.addEventListener('click', () => this._setTimeline('newyear'));
     this.el.timelineXiaoyao.addEventListener('click', () => this._setTimeline('xiaoyao'));
     this._syncTimelineUI();
 
@@ -256,12 +255,13 @@ class FPVFireworksApp {
       this._showStatus('跨海齐射');
     });
 
-    // Bottom-right manual 跨年 trigger: like 齐射 it yields while the photo
-    // fireworks own the sky. The top-right timeline tabs remain available and
-    // can still switch to 跨年 mid-photo (clearing the photo sequence).
-    this.el.btnNewyear.addEventListener('click', () => {
+    // Bottom-right manual 跨越2027 trigger: the only way to replay the module
+    // after the single automatic first-lap embedding. Like 齐射 it yields while
+    // the photo fireworks own the sky. The module only plays inside 巡航, so the
+    // trigger switches to 巡航 when needed and replays it at the end of a lap.
+    this.el.btnCrossing2027.addEventListener('click', () => {
       if (this.photoFireworks.isBlocking) return;
-      this._setTimeline('newyear');
+      this._playCrossing2027();
     });
 
     this.el.btnPhotos.addEventListener('click', () => this.el.inpPhotos.click());
@@ -307,15 +307,12 @@ class FPVFireworksApp {
   }
 
   _toggleTimeline() {
-    // V keeps its original 巡航 ↔ 逍遥 toggle; pressing it from 跨年 returns to
-    // the full show instead of jumping sideways into free flight.
+    // V toggles the two timelines. 跨越2027 is a module, not a timeline.
     this._setTimeline(this.director.mode === 'cruise' ? 'xiaoyao' : 'cruise');
   }
 
   _setTimeline(next) {
-    // Re-selecting 跨年 replays the countdown + 2027 from the top, matching the
-    // repeatable trigger the old bottom-right 2027 button provided.
-    if (this.director.mode === next && next !== 'newyear') return;
+    if (this.director.mode === next) return;
     this.director.setMode(next);
     this.photoFireworks.reset();
     this._photoBurstHistory.length = 0;
@@ -325,17 +322,31 @@ class FPVFireworksApp {
       // Blank timeline: stop the show clock and clear all scheduled effects.
       this.director.loopTime = 0;
       this.director.prevLoopTime = 0;
-    } else if (next === 'newyear') {
-      // Dedicated 跨年 timeline: start from the camera hand-over just before
-      // numeral 5 and loop the countdown + 2027 segment until another timeline
-      // is chosen.
-      this.director.jumpTo(NEWYEAR_START);
     } else {
-      // Re-entering 巡航 always starts the original show cleanly from 0.
+      // Re-entering 巡航 always restarts the show at 0. Whether the embedded
+      // module appears at the end is decided by the once-per-page automatic flag
+      // in the director; re-entry must not re-arm it.
       this.director.jumpTo(0);
       this.director.seedOpeningVolley();
     }
 
+    this._syncTimelineUI();
+  }
+
+  // 跨越2027 is a module embedded at the end of a cruise lap, not its own
+  // timeline. Manual trigger: switch to 巡航 if needed, arm this lap, clear the
+  // sky and jump to the camera lead-in before module local 0 (numeral 5 lift-off).
+  _playCrossing2027() {
+    if (this.photoFireworks.isBlocking) return;
+    if (this.director.mode !== 'cruise') {
+      this.director.setMode('cruise');
+    }
+    this.director.armCrossing2027();
+    this.photoFireworks.reset();
+    this._photoBurstHistory.length = 0;
+    this.pyro.clear();
+    this.director.jumpTo(CROSSING_2027_LEAD_IN);
+    this._forceReflect = true;
     this._syncTimelineUI();
   }
 
@@ -346,7 +357,6 @@ class FPVFireworksApp {
       btn.setAttribute('aria-selected', String(on));
     };
     setActive(this.el.timelineCruise, mode === 'cruise');
-    setActive(this.el.timelineNewYear, mode === 'newyear');
     setActive(this.el.timelineXiaoyao, mode === 'xiaoyao');
   }
 
@@ -470,10 +480,6 @@ class FPVFireworksApp {
         this.director.setKey(e.key, true);
       } else if (e.key === 'v' || e.key === 'V') {
         this._toggleTimeline();
-      } else if (e.key === '2') {
-        // Same manual trigger as the bottom-right 跨年 button (yields during
-        // photo fireworks). Pressing 2 again restarts from numeral 5.
-        this.el.btnNewyear.click();
       } else if (e.key === 'h' || e.key === 'H') {
         document.body.classList.toggle('pure-mode');
       } else if (e.key === 'p' || e.key === 'P') {
@@ -614,7 +620,7 @@ class FPVFireworksApp {
   _exposeDebug() {
     window.__FPV_PYRO__ = {
       salvo: () => this.el.btnSalvo.click(),
-      newyear: () => this.el.btnNewyear.click(),
+      crossing2027: () => this.el.btnCrossing2027.click(),
       setTimeline: (mode) => this._setTimeline(mode),
       toggleTimeline: () => this._toggleTimeline(),
       jump: async (t) => {
@@ -675,7 +681,12 @@ class FPVFireworksApp {
         gestureMode: this.gestures.detector ? this.gestures.detector.mode : 'off',
         gestureDelegate: this.gestures.detector ? this.gestures.detector.delegate : 'off',
         timeline: this.director.mode,
-        finaleLap: this.director.isFinaleLap(),
+        crossing2027Lap: this.director.isCrossing2027Lap(),
+        crossing2027AutoPending: this.director.isCrossing2027AutoPending(),
+        crossing2027Time: (() => {
+          const t = this.director.getCrossing2027Time();
+          return t === null ? null : Math.round(t * 100) / 100;
+        })(),
         loopTime: Math.round(this.director.loopTime * 100) / 100,
         photoFireworksActive: this.photoFireworks.isActive,
         photoFireworksBlocking: this.photoFireworks.isBlocking,
@@ -834,16 +845,17 @@ class FPVFireworksApp {
 
     // Calm, razor-sharp non-glaring bloom during Acts 1-4 flight (`~0.34-0.48`, threshold `0.62`),
     // then smoothly swells into lush, radiant molten-gold bloom across the `59.0s-65.0s` `2027` + waterfall finale!
-    // Only finale-enabled laps (first 巡航 lap + 跨年) get this treatment; later
-    // 巡航 laps keep the normal flight bloom through the final stretch.
+    // Only cruise laps carrying the embedded 跨越2027 module (the single first-lap
+    // automatic run or a manual replay) get this treatment; other laps keep the
+    // normal flight bloom through the final stretch.
     const tLoop = this.director.loopTime;
-    const finaleLap = this.director.isFinaleLap();
-    const isFinaleBloom = finaleLap && tLoop >= FINALE_START + 0.71;
+    const crossing2027Lap = this.director.isCrossing2027Lap();
+    const isFinaleBloom = crossing2027Lap && tLoop >= FINALE_START + 0.71;
     // Ease glow smoothly down during the late finale fadeout so dying golden embers stay silky round!
     const lateFadeStart = FINALE_START + 4.21;
-    const lateFade = finaleLap && tLoop > lateFadeStart ? Math.max(0, 1 - (tLoop - lateFadeStart) / 1.45) : 1.0;
+    const lateFade = crossing2027Lap && tLoop > lateFadeStart ? Math.max(0, 1 - (tLoop - lateFadeStart) / 1.45) : 1.0;
     const climaxBoost =
-      finaleLap && tLoop >= FINALE_START + 2.71 && tLoop <= FINALE_START + 5.51
+      crossing2027Lap && tLoop >= FINALE_START + 2.71 && tLoop <= FINALE_START + 5.51
         ? 0.14 + 0.14 * lateFade
         : isFinaleBloom
           ? 0.18
@@ -865,7 +877,7 @@ class FPVFireworksApp {
 
     const tStr = this.director.loopTime.toFixed(1).padStart(4, '0');
     if (this.el.telemetry) {
-      const modeLabel = isXiaoyao ? ' · 逍遥' : this.director.mode === 'newyear' ? ' · 跨年' : '';
+      const modeLabel = isXiaoyao ? ' · 逍遥' : '';
       this.el.telemetry.textContent = `${tStr}s${modeLabel}`;
     }
 
