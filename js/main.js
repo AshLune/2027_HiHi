@@ -39,8 +39,6 @@ class FPVFireworksApp {
     this._photoBurstHistory = [];
     this._musicStartAligned = false;
     this._stageDom = null;
-    this._lookLocked = false;
-    this._lookHintShown = false;
     this._lookPointerFine =
       typeof window.matchMedia === 'function'
         ? window.matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -383,9 +381,6 @@ class FPVFireworksApp {
     }
 
     this._syncTimelineUI();
-    if (next === 'cruise' && this._lookPointerFine) {
-      this._requestLookLock();
-    }
   }
 
   // 跨越2027 is a module embedded at the end of a cruise lap, not its own
@@ -393,8 +388,7 @@ class FPVFireworksApp {
   // sky and jump to the camera lead-in before module local 0 (numeral 5 lift-off).
   _playCrossing2027() {
     if (this.photoFireworks.isBlocking) return;
-    const enteredCruise = this.director.mode !== 'cruise';
-    if (enteredCruise) {
+    if (this.director.mode !== 'cruise') {
       this.director.setMode('cruise');
     }
     this.director.armCrossing2027();
@@ -404,7 +398,6 @@ class FPVFireworksApp {
     this.director.jumpTo(CROSSING_2027_LEAD_IN);
     this._forceReflect = true;
     this._syncTimelineUI();
-    if (enteredCruise && this._lookPointerFine) this._requestLookLock();
   }
 
   _syncTimelineUI() {
@@ -475,10 +468,10 @@ class FPVFireworksApp {
     }, 2800);
   }
 
-  // Pointer Lock is requested lazily from a real user gesture (first press on
-  // the stage, or switching back to 巡航). Browsers will not grant it on load.
-  // The stage canvas is the lock target; the drawn reticle replaces the hidden
-  // OS cursor and stays at the exact viewport centre.
+  // Pointer Lock is requested only for the duration of a left-button look drag
+  // in 巡航. Between drags the real cursor is free to reach every HUD control;
+  // the drawn reticle is simply the pointer shown while the cursor is over the
+  // stage (or while the drag has the pointer captured).
   _requestLookLock() {
     const dom = this._stageDom;
     if (!dom || !this.director || this.director.mode !== 'cruise') return;
@@ -506,9 +499,9 @@ class FPVFireworksApp {
     let lastX = 0;
     let lastY = 0;
     let dragMoved = 0;
-    let pressNx = 0;
-    let pressNy = 0;
-    let lockedAtPress = false;
+    let pointerType = '';
+    let lookLockRequested = false;
+    let lookActive = false;
 
     const isCruise = () => this.director.mode === 'cruise';
     const isLookLocked = () => document.pointerLockElement === dom && isCruise();
@@ -516,18 +509,13 @@ class FPVFireworksApp {
     const syncLookLock = () => {
       const rawLocked = document.pointerLockElement === dom;
       const locked = rawLocked && isCruise();
-      this._lookLocked = locked;
-      document.body.classList.toggle('look-locked', locked);
-      if (locked) {
-        if (!this._lookHintShown) {
-          this._lookHintShown = true;
-          this._showStatus('准星已锁定 · 按住左键拖动视角，松开回正 · Esc 释放鼠标');
-        } else {
-          this._showStatus('准星已重新锁定 · 按住左键拖动视角');
-        }
-      } else {
+      if (!locked) {
         dragging = false;
         if (isCruise()) this.director.resetLookAround();
+      } else if (!dragging) {
+        // A lock that arrives after the button was already released must not
+        // linger: the cursor has to stay free for the HUD controls.
+        this._exitLookLock();
       }
       if (rawLocked && !isCruise()) {
         try {
@@ -536,11 +524,6 @@ class FPVFireworksApp {
       }
     };
     document.addEventListener('pointerlockchange', syncLookLock);
-    document.addEventListener('pointerlockerror', () => {
-      // Chrome enforces a short cooldown after Esc, so a too-soon click is
-      // refused. The held-drag fallback still works; just tell the user to retry.
-      if (isCruise()) this._showStatus('准星未锁定 · 请稍候约 1 秒再点击画面');
-    });
 
     window.addEventListener('pointermove', (e) => {
       if (this.photoFireworks.isBlocking) {
@@ -564,11 +547,25 @@ class FPVFireworksApp {
         }
         if (px === 0 && py === 0) return;
         dragMoved += Math.hypot(px, py);
+        // Photo fireworks / the countdown & 2027 camera lock own the frame:
+        // a drag there must neither rotate the view nor capture the cursor.
+        if (!lookActive) return;
         this.director.addLookAroundDelta(px / window.innerWidth, py / window.innerHeight);
+        // Capture the cursor only once the press is clearly a drag (the same
+        // 8px slop that separates a click from a drag). A plain click therefore
+        // never flashes a pointer lock.
+        if (isCruise() && pointerType === 'mouse' && !lookLockRequested && !isLookLocked() && dragMoved >= 8) {
+          lookLockRequested = true;
+          this._requestLookLock();
+        }
         return;
       }
+      // While the cursor is over the stage the fixed centre reticle is the
+      // pointer. Once it reaches a HUD control, hide that reticle and let the
+      // control's own cursor appear so every button/timeline tab is clickable.
+      document.body.classList.toggle('look-ui-hover', e.target !== dom && !isLookLocked());
       // 巡航: only a held-left-button drag may change the view. Moving the
-      // (locked) mouse on its own deliberately does nothing. 逍遥 keeps its
+      // mouse on its own deliberately does nothing. 逍遥 keeps its
       // existing pointer steering untouched.
       if (isCruise()) return;
       if (this.gestures.active && this.gestures.state.detected) return;
@@ -579,38 +576,39 @@ class FPVFireworksApp {
 
     dom.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || this.photoFireworks.isBlocking) return;
-      const cruise = isCruise();
-      const wasLocked = document.pointerLockElement === dom;
-      if (cruise && e.pointerType === 'mouse' && !wasLocked) {
-        this._requestLookLock();
-      }
-      pressNx = (e.clientX / window.innerWidth) * 2 - 1;
-      pressNy = -((e.clientY / window.innerHeight) * 2 - 1);
-      lockedAtPress = cruise && wasLocked;
+      pointerType = e.pointerType || '';
       dragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
       dragMoved = 0;
+      lookLockRequested = false;
+      lookActive = !(isCruise() && document.body.classList.contains('look-suppressed'));
+      document.body.classList.remove('look-ui-hover');
     });
 
     const finishDrag = (e, allowFire) => {
       if (!dragging) return;
       dragging = false;
       const cruise = isCruise();
-      if (cruise) this.director.resetLookAround();
+      if (cruise) {
+        this.director.resetLookAround();
+        this._exitLookLock();
+      }
       if (!allowFire || this.photoFireworks.isBlocking) return;
-      // Clean click launches a rising waterline firework. Once the cruise
-      // reticle is locked, "the cursor" is the centre of the frame; the first
-      // click that acquires the lock still fires where the user clicked.
+      // Clean click launches a rising waterline firework. In 巡航 with the
+      // centred reticle the aim is the centre of the frame; touch and 逍遥 keep
+      // firing at the actual click/tap position.
       if (dragMoved < 8) {
+        const centerAim =
+          cruise &&
+          pointerType === 'mouse' &&
+          this._lookPointerFine &&
+          !document.body.classList.contains('look-suppressed');
         let nx;
         let ny;
-        if (cruise && lockedAtPress) {
+        if (centerAim) {
           nx = 0;
           ny = 0;
-        } else if (cruise) {
-          nx = pressNx;
-          ny = pressNy;
         } else {
           nx = (e.clientX / window.innerWidth) * 2 - 1;
           ny = -((e.clientY / window.innerHeight) * 2 - 1);
@@ -1009,12 +1007,20 @@ class FPVFireworksApp {
     // until the final image dissolves. "换照片" and the timeline tabs stay usable.
     const photoBlocking = this.photoFireworks.isBlocking;
     document.body.classList.toggle('photo-fireworks-mode', photoBlocking);
+    // On a mouse-equipped device the centre reticle is the cursor over the 3D
+    // stage for the whole cruise (not only while pointer lock is active).
+    const lookCruise = this.director.mode === 'cruise' && this._lookPointerFine;
+    document.body.classList.toggle('look-cruise', lookCruise);
     // Do not draw a reticle over the photo sequence or while the finale/countdown
-    // is holding the camera locked; pointer lock itself stays active for the lap.
+    // is holding the camera locked.
     const lookSuppressed =
       photoBlocking ||
       (this.director.mode === 'cruise' && this.director.lookBlend < 0.25);
     document.body.classList.toggle('look-suppressed', lookSuppressed);
+    // If a drag happens to be in progress when the photo sequence or the
+    // countdown camera lock takes over, let the cursor go at once instead of
+    // holding Pointer Lock until the button is released.
+    if (lookSuppressed) this._exitLookLock();
     this.gestures.setPaused(photoBlocking);
 
     // Calm, razor-sharp non-glaring bloom during Acts 1-4 flight (`~0.34-0.48`, threshold `0.62`),

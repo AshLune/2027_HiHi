@@ -100,9 +100,11 @@ body.photo-fireworks-mode #btn-crossing2027 {
   );
 }
 
-/* Cruise mouse look: pointer lock hides the OS cursor; this reticle stays dead
-   centre. Only holding the left button moves the view; releasing eases it back.
-   Photo fireworks and the 2027 camera lock hide it via .look-suppressed. */
+/* Cruise mouse look: over the 3D stage the OS cursor is hidden and this reticle
+   is the pointer. Moving onto a HUD control reveals that control's cursor and
+   hides the reticle, so timeline tabs and buttons stay directly clickable.
+   Pointer Lock is used only while a left-button drag is held; releasing eases
+   the view back. Photo fireworks and the 2027 lock hide the reticle. */
 #look-crosshair {
   position: fixed;
   left: 50%;
@@ -149,10 +151,10 @@ body.photo-fireworks-mode #btn-crossing2027 {
     var(--look-ink) 64% 100%
   );
 }
-body.look-locked:not(.look-suppressed) #look-crosshair {
+body.look-cruise:not(.look-suppressed):not(.look-ui-hover) #look-crosshair {
   opacity: 0.92;
 }
-body.look-locked #stage canvas {
+body.look-cruise:not(.look-suppressed):not(.look-ui-hover) #stage canvas {
   cursor: none;
 }
 
