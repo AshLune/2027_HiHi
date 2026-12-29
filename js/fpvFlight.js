@@ -220,6 +220,10 @@ export class FPVDroneDirector {
     this.loopTime = 0;
     this.prevLoopTime = 0;
     this.inVocalSlowMo = false;
+    // 0..1 weight of manual look input after the countdown/2027 camera locks draw
+    // in. main.js uses it to hide the centre reticle while the camera is held
+    // by the finale; the flight path itself never depends on mouse input.
+    this.lookBlend = 1;
 
     this.curPos = this.spline.getPointAt(0);
     this.curLook = this.spline.getPointAt(0.05);
@@ -362,6 +366,20 @@ export class FPVDroneDirector {
       this.finaleBasis = null;
       this.manual2027Timer = 0;
       this.explosionShake = 0;
+    } else {
+      // Mouse look in 巡航 is a pure, momentary look offset. Clear any steer or
+      // look offsets picked up in 逍遥 (or via gesture look) so the choreographed
+      // camera arrives on its authored path and orientation, not on a stale
+      // pointer position.
+      this.steerX = 0;
+      this.steerY = 0;
+      this.targetSteerX = 0;
+      this.targetSteerY = 0;
+      this.lookYawOffset = 0;
+      this.lookPitchOffset = 0;
+      this.targetLookYawOffset = 0;
+      this.targetLookPitchOffset = 0;
+      this.lookBlend = 1;
     }
   }
 
@@ -1203,6 +1221,7 @@ export class FPVDroneDirector {
       this.camera.quaternion.copy(this._q);
 
       const lookBlend = isFinale ? loopReturnP : 1 - countdownLockP;
+      this.lookBlend = lookBlend;
       const applyLookYaw = this.lookYawOffset * lookBlend;
       const applyLookPitch = this.lookPitchOffset * lookBlend;
       if (Math.abs(applyLookYaw) > 0.002 || Math.abs(applyLookPitch) > 0.002) {

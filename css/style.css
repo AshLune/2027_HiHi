@@ -100,6 +100,62 @@ body.photo-fireworks-mode #btn-crossing2027 {
   );
 }
 
+/* Cruise mouse look: pointer lock hides the OS cursor; this reticle stays dead
+   centre. Only holding the left button moves the view; releasing eases it back.
+   Photo fireworks and the 2027 camera lock hide it via .look-suppressed. */
+#look-crosshair {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  --look-ink: rgba(255, 246, 226, 0.92);
+  background: radial-gradient(circle, var(--look-ink) 0 1.3px, transparent 1.8px) center / 100% 100% no-repeat;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 5px rgba(255, 214, 148, 0.45));
+  transition: opacity 0.16s ease;
+}
+#look-crosshair::before,
+#look-crosshair::after {
+  content: "";
+  position: absolute;
+}
+#look-crosshair::before {
+  left: 50%;
+  top: 0;
+  width: 1.5px;
+  height: 100%;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    to bottom,
+    var(--look-ink) 0 36%,
+    transparent 36% 64%,
+    var(--look-ink) 64% 100%
+  );
+}
+#look-crosshair::after {
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 1.5px;
+  transform: translateY(-50%);
+  background: linear-gradient(
+    to right,
+    var(--look-ink) 0 36%,
+    transparent 36% 64%,
+    var(--look-ink) 64% 100%
+  );
+}
+body.look-locked:not(.look-suppressed) #look-crosshair {
+  opacity: 0.92;
+}
+body.look-locked #stage canvas {
+  cursor: none;
+}
+
 /* Subtle golden optical timeline-pulse vignette on heavy bass drops & warm nostalgic Vocal Slow-Mo glow! */
 #timeline-pulse {
   position: fixed;
