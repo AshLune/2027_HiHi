@@ -55,6 +55,17 @@ const FINALE_BEAT_FALLBACK_SHIFT = -0.043;
 const COUNTDOWN_CAMERA_START = FINALE_PLAN_START + 0.05;
 const COUNTDOWN_CAMERA_LOCK_LEAD = 0.25;
 
+// 【跨年】 timeline: the countdown + `2027` finale as its own repeating segment.
+// It starts at the same lead-in as the full show's finale (the camera hand-over
+// just before numeral 5) and, at the 65s lap boundary, wraps straight back to
+// that lead-in instead of replaying the flight and photo acts.
+export const NEWYEAR_START = FINALE_PLAN_START;
+// The dedicated timeline has to restart its countdown on a clean sky, so it
+// fades the previous `2027` and its afterglow during the loop return. This only
+// touches effects already in the sky and finishes before the 65s wrap.
+const NEWYEAR_GLOW_FADE_START = LOOP_RETURN_START + 0.5;
+const NEWYEAR_GLOW_FADE_SEC = 1.75;
+
 // Original choreography timing (legacy seconds) mapped onto the new 65s timeline:
 // pre-finale 0–24.25s -> 0–59.0s; finale 24.25–30.025s -> 59.0–65.0s.
 const LEGACY_LOOP_DURATION = 30.025;
@@ -226,6 +237,7 @@ export class FPVDroneDirector {
     this._finaleShift = 0;
     this.lastFinalePlan = null;
     this._countdownCenter = null;
+    this._newyearFadeDone = false;
 
     this._p = new THREE.Vector3();
     this._pNext = new THREE.Vector3();
@@ -304,6 +316,7 @@ export class FPVDroneDirector {
   setMode(newMode) {
     if (newMode === this.mode) return;
     this.mode = newMode;
+    this._resetFinaleBeatPlan();
     if (newMode === 'xiaoyao') {
       const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
       this.freeYaw = euler.y;
@@ -316,6 +329,12 @@ export class FPVDroneDirector {
       this.fovKick = 0;
       this.rollKick = 0;
     }
+  }
+
+  // 巡航 (full 65s show) and 跨年 (countdown + 2027 only) both advance the show
+  // clock and fire choreographed cues; 逍遥 hands the camera to free flight.
+  _isShowMode() {
+    return this.mode === 'cruise' || this.mode === 'newyear';
   }
 
   seedOpeningVolley() {
@@ -497,7 +516,7 @@ export class FPVDroneDirector {
   }
 
   _prepareFinaleBeatPlan() {
-    if (this._finalePlanReady || this.mode !== 'cruise') return;
+    if (this._finalePlanReady || !this._isShowMode()) return;
     this._finalePlanReady = true;
 
     const resolved = this.finaleBeatResolver
@@ -890,18 +909,26 @@ export class FPVDroneDirector {
   }
 
   jumpTo(tSec) {
-    this.loopTime = ((tSec % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
+    if (this.mode === 'newyear') {
+      // The dedicated 跨年 timeline only contains the finale segment, so any seek
+      // is mapped into [NEWYEAR_START, LOOP_DURATION).
+      const span = LOOP_DURATION - NEWYEAR_START;
+      this.loopTime = NEWYEAR_START + ((((tSec - NEWYEAR_START) % span) + span) % span);
+    } else {
+      this.loopTime = ((tSec % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
+    }
     this.prevLoopTime = this.loopTime;
     this.firedInCycle.clear();
     this.manual2027Timer = 0;
     this._resetFinaleBeatPlan();
-    if (this.mode === 'cruise' && this.loopTime >= FINALE_PLAN_START) {
+    this._newyearFadeDone = false;
+    if (this._isShowMode() && this.loopTime >= FINALE_PLAN_START) {
       this._prepareFinaleBeatPlan();
     }
 
     this.update(0, 0.016, 1.0, false, false, true, true);
 
-    if (this.mode === 'cruise') {
+    if (this._isShowMode()) {
       this.cues.forEach((c, idx) => {
         if (c.at < this.loopTime - 0.08) {
           this.firedInCycle.add(idx);
@@ -917,15 +944,34 @@ export class FPVDroneDirector {
   update(elapsed, dt, speedMul = 1.0, turbo = false, brake = false, snap = false, skipCues = false) {
     this.prevLoopTime = this.loopTime;
 
-    if (!snap && this.mode === 'cruise') {
+    if (!snap && this._isShowMode()) {
       this.loopTime += dt * speedMul;
-      if (this.loopTime >= LOOP_DURATION) {
+      if (this.mode === 'newyear') {
+        if (this.loopTime >= LOOP_DURATION) {
+          // 跨年 only repeats the finale: wrap straight back to the countdown
+          // lead-in and re-arm the beat plan for the fresh pass.
+          this.loopTime = NEWYEAR_START + (this.loopTime - LOOP_DURATION);
+          this.firedInCycle.clear();
+          this._resetFinaleBeatPlan();
+          this._newyearFadeDone = false;
+        }
+      } else if (this.loopTime >= LOOP_DURATION) {
         this.loopTime -= LOOP_DURATION;
         this.firedInCycle.clear();
         this._resetFinaleBeatPlan();
       }
       if (!this._finalePlanReady && this.loopTime >= FINALE_PLAN_START) {
         this._prepareFinaleBeatPlan();
+      }
+      if (
+        this.mode === 'newyear' &&
+        !this._newyearFadeDone &&
+        this.loopTime >= NEWYEAR_GLOW_FADE_START
+      ) {
+        // Fade the old 2027 glyph and embers while the camera returns, so the
+        // next numeral 5 starts on a clean sky instead of over the old sign.
+        this._newyearFadeDone = true;
+        this.pyro.fadeSky(NEWYEAR_GLOW_FADE_SEC);
       }
     }
 
@@ -944,7 +990,7 @@ export class FPVDroneDirector {
     // Authentic FPV racing-drone shockwave shake + subtle continuous high-speed wind buffeting!
     // Calms cleanly during Vocal Slow-Mo and late 2027 afterglow so emotion breathes while flight feels visceral!
     const loopReturnP =
-      this.mode === 'cruise' && !snap && this.manual2027Timer <= 0 && this.loopTime >= LOOP_RETURN_START
+      this._isShowMode() && !snap && this.manual2027Timer <= 0 && this.loopTime >= LOOP_RETURN_START
         ? smootherstep((this.loopTime - LOOP_RETURN_START) / (LOOP_DURATION - LOOP_RETURN_START))
         : 0;
     const isCalmFlight = this.inVocalSlowMo || this.loopTime >= FINALE_START + 4.11;
@@ -1008,7 +1054,7 @@ export class FPVDroneDirector {
       // countdown and hands over to the finale at the exact same anchor.
       const countdownCamEnd = 54.0 + this._finaleShift - COUNTDOWN_CAMERA_LOCK_LEAD;
       const countdownCameraActive =
-        this.mode === 'cruise' &&
+        this._isShowMode() &&
         this._finalePlanReady &&
         this.manual2027Timer <= 0 &&
         !this.finaleAnchor &&
@@ -1066,10 +1112,12 @@ export class FPVDroneDirector {
       let finalFov = desiredFov;
 
       if (loopReturnP > 0) {
-        // Blend the fixed 2027 framing into the exact opening view used at
-        // loopTime 0. Easing is C2-continuous at both ends, so neither the
-        // swing out of 2027 nor the hand-off into round 2 starts with a jerk.
-        const openPose = this.getChoreographedPoseAt(0);
+        // Blend the fixed 2027 framing into the next lap's starting view: the
+        // 0s opening pose on 巡航, or the 52.5s lead-in pose on 跨年 (so the
+        // 65s → 52.5s wrap is a continuous move back into the countdown view).
+        // Easing is C2-continuous at both ends, so neither the swing out of
+        // 2027 nor the hand-off into the next pass starts with a jerk.
+        const openPose = this.getChoreographedPoseAt(this.mode === 'newyear' ? NEWYEAR_START : 0);
         const openPos = openPose.pos.clone().addScaledVector(openPose.baseRight, this.steerX * 6.0);
         openPos.y += this.steerY * 3.5;
         const openLook = openPos
@@ -1111,7 +1159,7 @@ export class FPVDroneDirector {
       this.camera.updateProjectionMatrix();
     }
 
-    if (skipCues || this.mode !== 'cruise') return;
+    if (skipCues || !this._isShowMode()) return;
 
     for (let i = 0; i < this.cues.length; i++) {
       const c = this.cues[i];

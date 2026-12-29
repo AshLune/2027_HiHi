@@ -76,9 +76,9 @@ body.perf-tier-3 #gesture-guide {
   height: 100%;
   cursor: default;
 }
-/* Manual fire buttons visually step aside while the photo fireworks own the sky. */
-body.photo-fireworks-mode #btn-salvo,
-body.photo-fireworks-mode #btn-2027 {
+/* The manual salvo button steps aside while the photo fireworks own the sky.
+   Timeline tabs and 换照片 stay available, so 跨年 / 2 can still take over. */
+body.photo-fireworks-mode #btn-salvo {
   opacity: 0.28;
   pointer-events: none;
 }

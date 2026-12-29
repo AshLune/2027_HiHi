@@ -6,7 +6,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { PhotorealPyroEngine } from './pyroEngine.js';
 import { NightSkyHorizon } from './skyHorizon.js';
-import { FPVDroneDirector, FINALE_START } from './fpvFlight.js';
+import { FPVDroneDirector, FINALE_START, NEWYEAR_START } from './fpvFlight.js';
 import { PhotoFireworks } from './photoFireworks.js';
 import { MusicEngine } from './audio.js';
 import { HandGestureController } from './gestures.js';
@@ -230,9 +230,9 @@ class FPVFireworksApp {
     this.el = {
       timelinePulse: document.getElementById('timeline-pulse'),
       timelineCruise: document.getElementById('timeline-cruise'),
+      timelineNewYear: document.getElementById('timeline-newyear'),
       timelineXiaoyao: document.getElementById('timeline-xiaoyao'),
       btnSalvo: document.getElementById('btn-salvo'),
-      btn2027: document.getElementById('btn-2027'),
       btnPhotos: document.getElementById('btn-photos'),
       inpPhotos: document.getElementById('inp-photos'),
       btnGesture: document.getElementById('btn-gesture'),
@@ -245,6 +245,7 @@ class FPVFireworksApp {
     };
 
     this.el.timelineCruise.addEventListener('click', () => this._setTimeline('cruise'));
+    this.el.timelineNewYear.addEventListener('click', () => this._setTimeline('newyear'));
     this.el.timelineXiaoyao.addEventListener('click', () => this._setTimeline('xiaoyao'));
     this._syncTimelineUI();
 
@@ -252,12 +253,6 @@ class FPVFireworksApp {
       if (this.photoFireworks.isBlocking) return;
       this.director.fireWaterfrontWave();
       this._showStatus('跨海齐射');
-    });
-
-    this.el.btn2027.addEventListener('click', () => {
-      if (this.photoFireworks.isBlocking) return;
-      this.director.launch2027Climax(0.86, true);
-      this._showStatus('2027');
     });
 
     this.el.btnPhotos.addEventListener('click', () => this.el.inpPhotos.click());
@@ -303,20 +298,29 @@ class FPVFireworksApp {
   }
 
   _toggleTimeline() {
+    // V keeps its original 巡航 ↔ 逍遥 toggle; pressing it from 跨年 returns to
+    // the full show instead of jumping sideways into free flight.
     this._setTimeline(this.director.mode === 'cruise' ? 'xiaoyao' : 'cruise');
   }
 
   _setTimeline(next) {
-    if (this.director.mode === next) return;
+    // Re-selecting 跨年 replays the countdown + 2027 from the top, matching the
+    // repeatable trigger the old bottom-right 2027 button provided.
+    if (this.director.mode === next && next !== 'newyear') return;
     this.director.setMode(next);
     this.photoFireworks.reset();
     this._photoBurstHistory.length = 0;
     this.pyro.clear();
 
     if (next === 'xiaoyao') {
-      // Blank timeline: stop the cruise clock and clear all scheduled effects.
+      // Blank timeline: stop the show clock and clear all scheduled effects.
       this.director.loopTime = 0;
       this.director.prevLoopTime = 0;
+    } else if (next === 'newyear') {
+      // Dedicated 跨年 timeline: start from the camera hand-over just before
+      // numeral 5 and loop the countdown + 2027 segment until another timeline
+      // is chosen.
+      this.director.jumpTo(NEWYEAR_START);
     } else {
       // Re-entering 巡航 always starts the original show cleanly from 0.
       this.director.jumpTo(0);
@@ -327,11 +331,14 @@ class FPVFireworksApp {
   }
 
   _syncTimelineUI() {
-    const xiaoyao = this.director.mode === 'xiaoyao';
-    this.el.timelineCruise.classList.toggle('active', !xiaoyao);
-    this.el.timelineCruise.setAttribute('aria-selected', String(!xiaoyao));
-    this.el.timelineXiaoyao.classList.toggle('active', xiaoyao);
-    this.el.timelineXiaoyao.setAttribute('aria-selected', String(xiaoyao));
+    const mode = this.director.mode;
+    const setActive = (btn, on) => {
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', String(on));
+    };
+    setActive(this.el.timelineCruise, mode === 'cruise');
+    setActive(this.el.timelineNewYear, mode === 'newyear');
+    setActive(this.el.timelineXiaoyao, mode === 'xiaoyao');
   }
 
   async _startMusicOnEntry() {
@@ -455,7 +462,9 @@ class FPVFireworksApp {
       } else if (e.key === 'v' || e.key === 'V') {
         this._toggleTimeline();
       } else if (e.key === '2') {
-        this.el.btn2027.click();
+        // The countdown + 2027 now live on the dedicated 跨年 timeline. Pressing
+        // 2 again while already there restarts the segment from numeral 5.
+        this._setTimeline('newyear');
       } else if (e.key === 'h' || e.key === 'H') {
         document.body.classList.toggle('pure-mode');
       } else if (e.key === 'p' || e.key === 'P') {
@@ -596,7 +605,8 @@ class FPVFireworksApp {
   _exposeDebug() {
     window.__FPV_PYRO__ = {
       salvo: () => this.el.btnSalvo.click(),
-      fire2027: () => this.el.btn2027.click(),
+      newyear: () => this._setTimeline('newyear'),
+      setTimeline: (mode) => this._setTimeline(mode),
       toggleTimeline: () => this._toggleTimeline(),
       jump: async (t) => {
         await this.music.seek(t);
@@ -630,6 +640,17 @@ class FPVFireworksApp {
             up: c.up,
           })),
       musicTime: () => this.music.getCurrentTime(),
+      camera: () => ({
+        mode: this.director.mode,
+        loopTime: Math.round(this.director.loopTime * 1000) / 1000,
+        x: Math.round(this.camera.position.x * 100) / 100,
+        y: Math.round(this.camera.position.y * 100) / 100,
+        z: Math.round(this.camera.position.z * 100) / 100,
+        qx: Math.round(this.camera.quaternion.x * 10000) / 10000,
+        qy: Math.round(this.camera.quaternion.y * 10000) / 10000,
+        qz: Math.round(this.camera.quaternion.z * 10000) / 10000,
+        qw: Math.round(this.camera.quaternion.w * 10000) / 10000,
+      }),
       stats: () => ({
         gpu: this._gpuName,
         tier: this._perfTier,
@@ -831,7 +852,8 @@ class FPVFireworksApp {
 
     const tStr = this.director.loopTime.toFixed(1).padStart(4, '0');
     if (this.el.telemetry) {
-      this.el.telemetry.textContent = isXiaoyao ? `${tStr}s · 逍遥` : `${tStr}s`;
+      const modeLabel = isXiaoyao ? ' · 逍遥' : this.director.mode === 'newyear' ? ' · 跨年' : '';
+      this.el.telemetry.textContent = `${tStr}s${modeLabel}`;
     }
 
     // The live flight stage always renders. The star layer is a separate,
