@@ -14,7 +14,8 @@ import {
 //   1) `0.00s -> 8.27s`: Low-Water Skyward Launch Climb (贴水低空 -> 仰角拉升看焰尾冲天!)
 //   2) `8.27s -> 17.03s`: Wide Sideways Harbor Crab-Orbit (侧飞横移环绕海湾与跨海大桥!)
 //   3) `17.03s -> 26.28s`: Thrilling Dive-Swoop & Silky Shoulder Look-Back (俯冲掠过 + 丝滑回眸扫视!)
-//   4) `26.28s -> 38.20s`: High Panoramic Harbor Overlook -> Weightless Vocal Slow-Mo Float (高空俯瞰全湾 -> 慢放悬停!)
+//   4) `26.28s -> 38.20s`: High Panoramic Harbor Overlook -> Weightless Vocal Float
+//      (高空俯瞰全湾 -> 缓飘悬停; camera drift / bokeh / glow only, fireworks stay at 1x)
 //   5) `38.20s -> 59.00s`: Starry Sky Cruise, opening with five photo fireworks
 //      (~38.26 -> 47.64s; each shell blooms into a coloured-star photo), then the fourth
 //      fly-through crown and a one-per-second 5 -> 4 -> 3 -> 2 -> 1 spark-numeral countdown
@@ -41,6 +42,11 @@ import {
 
 export const LOOP_DURATION = 65.0;
 export const FINALE_START = 59.0;
+// Vocal float window: drives the camera's slow FOV pull, shallow bokeh and warm
+// golden pulse. It deliberately does NOT slow the firework particle clock: the
+// 33.53s kamuro willow and 36.56s fly-through crown keep the normal 1x show clock
+// so they expand and clear like every other shell before the photo sequence begins.
+// Holding Space is the only manual particle slow-motion.
 export const VOCAL_SLOWMO_START = 34.74;
 export const VOCAL_SLOWMO_END = 38.1;
 // The last stretch of the finale eases the camera from the 2027 display back to
@@ -279,7 +285,7 @@ export class FPVDroneDirector {
     // Act 3 (new 17.03-26.28s): Low dive + silky shoulder look-back sweep (+32° reverse glance!)
     const act3Dive = bell(t, 6.8, 7.7, 8.3, 9.2);
     const act3LookBack = bell(t, 8.1, 9.1, 10.1, 11.2);
-    // Act 4 (new 26.28-38.20s): High bird's-eye harbor overlook (-13° downward panoramic tilt -> levels into slow-mo!)
+    // Act 4 (new 26.28-38.20s): High bird's-eye harbor overlook (-13° downward panoramic tilt -> levels into slow drift; fireworks keep the 1x clock!)
     const act4Overlook = bell(t, 10.4, 11.5, 13.4, 14.5);
 
     const choreoYaw = isFinale

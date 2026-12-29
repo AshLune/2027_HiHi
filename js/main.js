@@ -323,10 +323,11 @@ class FPVFireworksApp {
   }
 
   // The full-screen golden pulse overlay animates opacity on every beat punch and
-  // during the vocal slow-mo. Its gradient is expensive to rasterise for the first
+  // during the vocal slow-mo look (this glow is visual only; fireworks keep 1x).
+  // Its gradient is expensive to rasterise for the first
   // time at full viewport size: if that happens when the first punch hits, or when
-  // slow-mo starts, the compositor stalls for 50-80ms on the beat, which reads as
-  // the fireworks just before the photo sequence freezing and then resuming.
+  // the slow-mo visual starts, the compositor stalls for 50-80ms on the beat,
+  // which reads as the fireworks just before the photo sequence freezing and then resuming.
   // Promote the layer in CSS (`will-change` + translateZ) and prime it once here
   // with a near-invisible opacity so later opacity changes only touch the already
   // rasterised compositor layer and never block the show.
@@ -875,10 +876,16 @@ class FPVFireworksApp {
       this.director.seedOpeningVolley();
     }
 
-    const isParticleSlowMo = this.director.inVocalSlowMo || userParticleSlowMo;
-    document.body.classList.toggle('slowmo-glow', isParticleSlowMo);
-    this.particleScale = THREE.MathUtils.lerp(this.particleScale, isParticleSlowMo ? 0.22 : 1.0, Math.min(1, rawDt * 7.5));
-    this.pyro.bokehBoost = isParticleSlowMo ? 1.0 : 0.0;
+    // The 34.74-38.10s vocal section keeps its camera float, shallow depth of
+    // field and warm pulse, but the fireworks stay on the normal 1x particle
+    // clock. Slowing the whole particle simulation to 0.22x here left the third
+    // fly-through crown hanging and expanding in slow motion right up to the
+    // first photo launch, which read as a stutter in the hand-off. Only the
+    // user holding Space slows the fireworks themselves.
+    const isSlowMoLook = this.director.inVocalSlowMo || userParticleSlowMo;
+    document.body.classList.toggle('slowmo-glow', isSlowMoLook);
+    this.particleScale = THREE.MathUtils.lerp(this.particleScale, userParticleSlowMo ? 0.22 : 1.0, Math.min(1, rawDt * 7.5));
+    this.pyro.bokehBoost = isSlowMoLook ? 1.0 : 0.0;
 
     this.pyro.update(this.elapsed, rawDt * this.particleScale, rocketDt);
     this.horizon.update(this.elapsed, rawDt, this.camera.position);
@@ -907,7 +914,7 @@ class FPVFireworksApp {
         : isFinaleBloom
           ? 0.18
           : 0.0;
-    const slowMoWarmth = isParticleSlowMo ? 0.06 : 0.0;
+    const slowMoWarmth = isSlowMoLook ? 0.06 : 0.0;
     const targetBloom = (isFinaleBloom ? 0.42 : 0.34) + climaxBoost + slowMoWarmth;
     // Never drop threshold below 0.58 (prevents UnrealBloomPass finite-kernel square halos on pinpoint sparks!)
     const targetThreshold = isFinaleBloom ? 0.58 : 0.64;
