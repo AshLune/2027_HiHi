@@ -13,6 +13,11 @@ import { MusicEngine } from './audio.js';
 import { HandGestureController } from './gestures.js';
 import { pickBeatForCue } from './beatSync.js';
 
+// Bump together with the ?v= query in index.html when releasing. The line makes
+// it easy to confirm which bundle the browser actually loaded after a deploy
+// (GitHub Pages caches JS for about ten minutes).
+console.info('[2027 HiHi] build 20261230 · cruise reticle, mouse never locked');
+
 class FPVFireworksApp {
   constructor() {
     this.stage = document.getElementById('stage');
@@ -38,7 +43,6 @@ class FPVFireworksApp {
     this._flythroughBoomHistory = [];
     this._photoBurstHistory = [];
     this._musicStartAligned = false;
-    this._stageDom = null;
     this._lookPointerFine =
       typeof window.matchMedia === 'function'
         ? window.matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -362,8 +366,10 @@ class FPVFireworksApp {
 
   _setTimeline(next) {
     if (this.director.mode === next) return;
+    // V can be pressed while a look drag is still held; end it and give the
+    // pointer capture back before the mode (and camera rig) changes.
+    if (this._cancelLookDrag) this._cancelLookDrag();
     this.director.setMode(next);
-    if (next === 'xiaoyao') this._exitLookLock();
     this.photoFireworks.reset();
     this._photoBurstHistory.length = 0;
     this.pyro.clear();
@@ -468,102 +474,78 @@ class FPVFireworksApp {
     }, 2800);
   }
 
-  // Pointer Lock is requested only for the duration of a left-button look drag
-  // in 巡航. Between drags the real cursor is free to reach every HUD control;
-  // the drawn reticle is simply the pointer shown while the cursor is over the
-  // stage (or while the drag has the pointer captured).
-  _requestLookLock() {
-    const dom = this._stageDom;
-    if (!dom || !this.director || this.director.mode !== 'cruise') return;
-    if (this.photoFireworks.isBlocking) return;
-    if (document.pointerLockElement === dom) return;
-    if (typeof dom.requestPointerLock !== 'function') return;
-    try {
-      const pending = dom.requestPointerLock();
-      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
-    } catch {}
-  }
-
-  _exitLookLock() {
-    const dom = this._stageDom;
-    if (!dom || document.pointerLockElement !== dom) return;
-    try {
-      document.exitPointerLock();
-    } catch {}
-  }
-
   _initInputs() {
     const dom = this.renderer.domElement;
-    this._stageDom = dom;
     let dragging = false;
     let lastX = 0;
     let lastY = 0;
     let dragMoved = 0;
     let pointerType = '';
-    let lookLockRequested = false;
     let lookActive = false;
+    let activePointerId = null;
+    let hoverX = 0;
+    let hoverY = 0;
 
     const isCruise = () => this.director.mode === 'cruise';
-    const isLookLocked = () => document.pointerLockElement === dom && isCruise();
 
-    const syncLookLock = () => {
-      const rawLocked = document.pointerLockElement === dom;
-      const locked = rawLocked && isCruise();
-      if (!locked) {
-        dragging = false;
-        if (isCruise()) this.director.resetLookAround();
-      } else if (!dragging) {
-        // A lock that arrives after the button was already released must not
-        // linger: the cursor has to stay free for the HUD controls.
-        this._exitLookLock();
-      }
-      if (rawLocked && !isCruise()) {
-        try {
-          document.exitPointerLock();
-        } catch {}
-      }
+    // The mouse is never locked. Pointer capture (not Pointer Lock) lets a
+    // held look drag keep receiving relative movement even if the cursor
+    // leaves the canvas; it is released the moment the button is released. The
+    // real cursor is therefore always free to reach the timeline and controls.
+    const releasePointer = () => {
+      if (activePointerId === null) return;
+      const id = activePointerId;
+      activePointerId = null;
+      try {
+        if (dom.hasPointerCapture(id)) dom.releasePointerCapture(id);
+      } catch {}
     };
-    document.addEventListener('pointerlockchange', syncLookLock);
+
+    const syncLookHover = (x, y) => {
+      const under = document.elementFromPoint(x, y);
+      document.body.classList.toggle('look-ui-hover', under !== dom);
+    };
+
+    // End a look drag and drop its target early: used when a camera lock takes
+    // over mid-drag and when V switches timelines while the button is held.
+    const cancelLookDrag = () => {
+      const dirty =
+        dragging ||
+        this.director.targetLookYawOffset !== 0 ||
+        this.director.targetLookPitchOffset !== 0;
+      if (!dirty) return;
+      dragging = false;
+      releasePointer();
+      if (isCruise()) this.director.resetLookAround();
+      syncLookHover(hoverX, hoverY);
+    };
+    this._cancelLookDrag = cancelLookDrag;
 
     window.addEventListener('pointermove', (e) => {
+      hoverX = e.clientX;
+      hoverY = e.clientY;
       if (this.photoFireworks.isBlocking) {
-        if (dragging) {
-          dragging = false;
-          if (isCruise()) this.director.resetLookAround();
-        }
+        cancelLookDrag();
+        document.body.classList.toggle('look-ui-hover', e.target !== dom);
         return;
       }
       if (dragging) {
-        let px;
-        let py;
-        if (isLookLocked()) {
-          px = e.movementX || 0;
-          py = e.movementY || 0;
-        } else {
-          px = e.clientX - lastX;
-          py = e.clientY - lastY;
-          lastX = e.clientX;
-          lastY = e.clientY;
-        }
+        const px = e.clientX - lastX;
+        const py = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
         if (px === 0 && py === 0) return;
         dragMoved += Math.hypot(px, py);
         // Photo fireworks / the countdown & 2027 camera lock own the frame:
-        // a drag there must neither rotate the view nor capture the cursor.
+        // a drag there must not rotate the view.
         if (!lookActive) return;
         this.director.addLookAroundDelta(px / window.innerWidth, py / window.innerHeight);
-        // Capture the cursor only once the press is clearly a drag (the same
-        // 8px slop that separates a click from a drag). A plain click therefore
-        // never flashes a pointer lock.
-        if (isCruise() && pointerType === 'mouse' && !lookLockRequested && !isLookLocked() && dragMoved >= 8) {
-          lookLockRequested = true;
-          this._requestLookLock();
-        }
         return;
       }
       // While the cursor is over the stage the fixed centre reticle is the
       // pointer. Once it reaches a HUD control, hide that reticle and let the
       // control's own cursor appear so every button/timeline tab is clickable.
-      document.body.classList.toggle('look-ui-hover', e.target !== dom && !isLookLocked());
+      document.body.classList.toggle('look-ui-hover', e.target !== dom);
       // 巡航: only a held-left-button drag may change the view. Moving the
       // mouse on its own deliberately does nothing. 逍遥 keeps its
       // existing pointer steering untouched.
@@ -580,19 +562,27 @@ class FPVFireworksApp {
       dragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
+      hoverX = e.clientX;
+      hoverY = e.clientY;
       dragMoved = 0;
-      lookLockRequested = false;
       lookActive = !(isCruise() && document.body.classList.contains('look-suppressed'));
       document.body.classList.remove('look-ui-hover');
+      activePointerId = e.pointerId;
+      try {
+        dom.setPointerCapture(e.pointerId);
+      } catch {}
     });
 
     const finishDrag = (e, allowFire) => {
       if (!dragging) return;
       dragging = false;
       const cruise = isCruise();
-      if (cruise) {
-        this.director.resetLookAround();
-        this._exitLookLock();
+      if (cruise) this.director.resetLookAround();
+      releasePointer();
+      if (e) {
+        hoverX = e.clientX;
+        hoverY = e.clientY;
+        syncLookHover(e.clientX, e.clientY);
       }
       if (!allowFire || this.photoFireworks.isBlocking) return;
       // Clean click launches a rising waterline firework. In 巡航 with the
@@ -1008,7 +998,7 @@ class FPVFireworksApp {
     const photoBlocking = this.photoFireworks.isBlocking;
     document.body.classList.toggle('photo-fireworks-mode', photoBlocking);
     // On a mouse-equipped device the centre reticle is the cursor over the 3D
-    // stage for the whole cruise (not only while pointer lock is active).
+    // stage for the whole cruise. The mouse itself is never locked.
     const lookCruise = this.director.mode === 'cruise' && this._lookPointerFine;
     document.body.classList.toggle('look-cruise', lookCruise);
     // Do not draw a reticle over the photo sequence or while the finale/countdown
@@ -1017,10 +1007,10 @@ class FPVFireworksApp {
       photoBlocking ||
       (this.director.mode === 'cruise' && this.director.lookBlend < 0.25);
     document.body.classList.toggle('look-suppressed', lookSuppressed);
-    // If a drag happens to be in progress when the photo sequence or the
-    // countdown camera lock takes over, let the cursor go at once instead of
-    // holding Pointer Lock until the button is released.
-    if (lookSuppressed) this._exitLookLock();
+    // If a look drag is still held when the photo sequence or the countdown
+    // camera lock takes over, end that drag and drop the look target so it
+    // cannot resume or leak into the author's locked framing.
+    if (lookSuppressed && this._cancelLookDrag) this._cancelLookDrag();
     this.gestures.setPaused(photoBlocking);
 
     // Calm, razor-sharp non-glaring bloom during Acts 1-4 flight (`~0.34-0.48`, threshold `0.62`),
