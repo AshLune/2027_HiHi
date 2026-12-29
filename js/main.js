@@ -203,7 +203,7 @@ class FPVFireworksApp {
     });
     this.director.jumpTo(0);
     this.director.setFlythroughBeatResolver((cue, loopTime) => this._resolveFlythroughBeat(cue, loopTime));
-    this.director.setFinaleBeatResolver((nominalLaunch, loopTime) => this._resolveFinaleBeat(nominalLaunch, loopTime));
+    this.director.setFinaleBeatResolver((nominalBloom, loopTime) => this._resolveFinaleBeat(nominalBloom, loopTime));
     this.director.setPhotoHandlers(
       (index) => this._onPhotoFireworkLaunch(index),
       (index, target, facing) => this._onPhotoFireworkBurst(index, target, facing)
@@ -589,17 +589,19 @@ class FPVFireworksApp {
   }
 
   // Called once per lap, just before the 5→1 countdown, to choose a small shared
-  // offset for the entire countdown + `2027` block. The goal is to make the
-  // `2027` launch land on a strong beat while keeping every numeral exactly one
-  // second apart and preserving the 1s gap from `1` to the `2027` launch.
+  // offset for the entire countdown + `2027` block. The target is the `2027`
+  // formation (成字), not its launch: the selected shift makes that formation
+  // land on a strong beat while every numeral stays exactly one second apart
+  // and numeral 1 to the 2027 formation keeps its 1s gap. The four beams lift
+  // off 0.72s before the formation.
   // The plan is prepared at ~52.5s, which leaves enough lead for a shift up to
   // 0.45s earlier; later shifts are capped at 0.65s so the finale still hands off
   // to the 62.5s loop return. A null return means the audio clock is unavailable,
   // in which case the director uses its first-lap beat-locked fallback shift.
-  _resolveFinaleBeat(nominalLaunch, loopTime) {
+  _resolveFinaleBeat(nominalBloom, loopTime) {
     const audioNow = this.music.getCurrentTime();
     if (audioNow === null) return null;
-    const leadSec = nominalLaunch - loopTime;
+    const leadSec = nominalBloom - loopTime;
     if (!(leadSec > 0.5)) return null;
 
     const snap = pickBeatForCue(audioNow, leadSec, {

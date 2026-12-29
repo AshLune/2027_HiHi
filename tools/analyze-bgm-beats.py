@@ -2,7 +2,7 @@
 """Analyze assets/bgm.m4a and generate js/bgmBeats.js for show beat sync.
 
 The runtime never runs this analysis: the four fly-through nodes and the
-countdown / 2027 finale block use the baked beat map plus the audio element
+countdown / 2027 finale formation use the baked beat map plus the audio element
 clock, so the show starts instantly and stays deterministic. Re-run this tool
 if the BGM file is replaced.
 
@@ -152,7 +152,7 @@ def main() -> None:
             f"// Beat grid: librosa.beat.beat_track(start_bpm={args.beat_bpm:g}, hop_length={args.hop}, sr={args.sr}, trim=False)",
             "// Accent score: peak onset strength within +-1 frame around each beat (higher = stronger hit).",
             "// Used by js/beatSync.js and js/main.js to snap the four fly-through crown nodes and",
-            "// the 2027 finale block to nearby strong beats.",
+            "// the 2027 formation to nearby strong beats.",
             "",
             f"export const BGM_DURATION = {duration:.3f};",
             "",

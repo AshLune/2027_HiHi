@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { WATER_Y } from './skyHorizon.js';
 import {
+  CROSSING_2027_BLOOM_AT,
   CROSSING_2027_CUES,
+  CROSSING_2027_LAUNCH_AT,
   CROSSING_2027_LEAD_IN,
   CROSSING_2027_NAME,
   CROSSING_2027_START,
@@ -27,9 +29,11 @@ import {
 // snaps each one to a nearby strong beat of the current BGM via
 // `setFlythroughBeatResolver` (see js/beatSync.js); their nominal times remain
 // the launch anchors for the 65s timeline.
-// `2027` firework ascent launches at 59.00s.
-// The countdown + `2027` block shares a per-lap beat offset (-0.45–+0.65s) chosen
-// from the live audio clock; the 65s loop boundary and 62.5s return never move.
+// The `2027` four-beam ascent launches at 58.28s nominal and the bold display
+// forms at 59.00s nominal — the beat plan makes that formation land on the
+// 58.957s strong beat. The countdown + `2027` block shares a per-lap beat offset
+// (-0.45–+0.65s) chosen from the live audio clock; the 65s loop boundary and
+// 62.5s return never move.
 //
 // EVERY mid-bay & far-horizon firework is placed directly relative to the camera pose at its cue time
 // so across ALL camera angles (skyward, sideways crab, shoulder look-back, high overlook) every bloom sits
@@ -45,16 +49,17 @@ const LOOP_RETURN_START = FINALE_START + 3.5;
 // The embedded 跨越2027 module is prepared just before the camera hand-over to
 // its framing. That happens on the page's first cruise lap (or when the manual
 // trigger arms a later lap); main.js reads the live audio clock and may shift
-// the whole module (including module local 0) within the bounds below so `2027`
-// rises on a strong hit. Every numeral stays exactly one second apart. This is
-// the camera/beat lead-in before module local 0, not a module firework.
+// the whole module (including module local 0) within the bounds below so the
+// `2027` formation lands on a strong beat. Every numeral stays exactly one
+// second apart. This is the camera/beat lead-in before module local 0, not a
+// module firework.
 const FINALE_PLAN_START = CROSSING_2027_LEAD_IN;
 const FINALE_BEAT_MAX_SHIFT = 0.65;
 const FINALE_BEAT_MAX_EARLY = 0.45;
-// Post-trim first lap: the strong 2027 launch hit sits just before the 59.00s
-// nominal launch (the former 59.397s beat moved to ~58.957s after removing the
-// BGM's 0.44s lead-in), so the beat-locked fallback shifts the block slightly
-// earlier instead of later.
+// Post-trim first lap: the strong hit sits just before the 59.00s nominal 2027
+// formation (the former 59.397s beat moved to ~58.957s after removing the BGM's
+// 0.44s lead-in), so the beat-locked fallback shifts the block slightly earlier
+// instead of later.
 const FINALE_BEAT_FALLBACK_SHIFT = -0.043;
 // Countdown camera hand-over: begin easing toward the `2027` framing just after
 // the finale beat plan is prepared, and arrive with a short settle margin before
@@ -519,7 +524,7 @@ export class FPVDroneDirector {
   }
 
   // Optional audio-clock resolver for the countdown + `2027` block.
-  // Signature: (nominalLaunchLoopTime, loopTimeAtPlan) ->
+  // Signature: (nominalBloomLoopTime, loopTimeAtPlan) ->
   //   { shift, source, accent?, beatAudioTime? } | null
   // Returning null means "no audio clock yet"; the director then uses the
   // first-lap beat-locked fallback. Returning shift 0 keeps nominal timing.
@@ -547,8 +552,11 @@ export class FPVDroneDirector {
     // re-arm it on a later timeline re-entry.
     this._crossing2027AutoPending = false;
 
+    // The resolver's nominal target is the 2027 formation (成字), not its
+    // launch: the shift is applied to the whole module so the formation lands
+    // on the selected strong beat while the 0.72s ascent stays ahead of it.
     const resolved = this.finaleBeatResolver
-      ? this.finaleBeatResolver(FINALE_START, this.loopTime)
+      ? this.finaleBeatResolver(CROSSING_2027_BLOOM_AT, this.loopTime)
       : null;
     const hasBeatShift = !!resolved && Number.isFinite(resolved.shift);
     const shift = hasBeatShift
@@ -595,9 +603,9 @@ export class FPVDroneDirector {
   // will occupy, so 5 → 4 → 3 → 2 → 1 builds toward the final sign in one place.
   _getCountdownCenter() {
     if (!this._countdownCenter) {
-      // `2027` is anchored from the launch pose after the optional beat shift,
-      // so sample the countdown center from that same moment.
-      const pose = this.getChoreographedPoseAt(FINALE_START + this._finaleShift);
+      // `2027` is anchored from its formation pose after the optional beat
+      // shift, so sample the countdown center from that same moment.
+      const pose = this.getChoreographedPoseAt(CROSSING_2027_BLOOM_AT + this._finaleShift);
       const fwd = new THREE.Vector3(pose.gazeFwd.x, 0, pose.gazeFwd.z);
       if (fwd.lengthSq() < 1e-5) fwd.set(0, 0, -1);
       fwd.normalize();
@@ -1049,10 +1057,12 @@ export class FPVDroneDirector {
       this.camera.position.set(this.curPos.x + sx, this.curPos.y + sy, this.curPos.z);
       this.camera.quaternion.copy(this._q);
     } else {
-      // If the BGM-aligned finale launches slightly before the nominal 59.0s
-      // boundary, start the finale camera treatment at the actual launch time.
+      // The 2027 beams lift off before the nominal 59.0s formation, so start the
+      // finale camera treatment at the actual 2027 launch time. This keeps the
+      // anchor/basis from the launch alive through the earlier ascent and
+      // formation; the gentle push-in itself still starts at the formation.
       const finaleLap = this.isCrossing2027Lap();
-      const finaleGate = FINALE_START + Math.min(0, this._finaleShift || 0);
+      const finaleGate = Math.min(FINALE_START, CROSSING_2027_LAUNCH_AT) + (this._finaleShift || 0);
       const isFinale = this.manual2027Timer > 0 || (finaleLap && this.loopTime >= finaleGate);
       if (!isFinale) {
         this.finaleAnchor = null;

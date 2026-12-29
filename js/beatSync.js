@@ -1,5 +1,5 @@
 // Audio-clock beat snapping for the four fly-through crown nodes and the
-// countdown / `2027` finale launch.
+// countdown / `2027` finale formation.
 //
 // The BGM stays a full 3:31 track and the 65s visual loop keeps running on its
 // own clock. When a fly-through rocket is about to launch, main.js reads the
