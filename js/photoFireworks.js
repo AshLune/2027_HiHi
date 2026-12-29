@@ -7,16 +7,18 @@
 // visible underneath: the canvas draws on black and is screen-blended over the
 // stage, so the sea, bridge and flight camera remain in view around the photo.
 //
-// The burst -> hold -> release rhythm follows the 2027 / countdown spark numerals:
-// an ice-white core flash and cool radial ray crown, then every star leaves the
-// burst core at once and flies straight to its sampled pixel in one ease-out pass.
-// There is no overshoot, swirl or snap-back; the picture locks once it is formed and
-// holds. Stars are allocated by a foreground/backdrop flood fill plus importance
-// sampling, graded cold, and backed by a low-resolution haze built from the same
-// foreground stars. At release every star is handed over to PhotorealPyroEngine as
-// an ordinary spark, so the photo dissolves with the exact same drag/gravity/ember
-// physics as the rest of the fireworks. There is no opaque album layer, caption,
-// frame or separate sky.
+// The burst -> bloom -> hold -> release rhythm follows the 2027 / countdown spark
+// numerals: an ice-white core flash and cool radial ray crown, then every star
+// leaves the burst core and flies straight to its sampled pixel in one slow,
+// eased pass with small per-star timing differences, so the picture develops like
+// a real shell instead of snapping into place. There is no overshoot, swirl or
+// snap-back; the picture locks once it is formed and holds. Stars are allocated
+// by a foreground/backdrop flood fill plus importance sampling, graded cold, and
+// backed by a low-resolution haze built from the same foreground stars. At
+// release every star is handed over to PhotorealPyroEngine as an ordinary spark
+// with a full firework-ember lifetime, so the photo loosens slowly and lingers
+// in the sky with the same drag/gravity/ember physics as the rest of the show.
+// There is no opaque album layer, caption, frame or separate sky.
 //
 // Photos are read entirely in the browser. Defaults live in ./assets/photos/test1..5;
 // uploads are decoded and sampled locally, and only sampled colours are retained.
@@ -48,18 +50,22 @@ const R2_A1 = 1 / R2_GOLDEN;
 const R2_A2 = 1 / (R2_GOLDEN * R2_GOLDEN);
 const TAU = Math.PI * 2;
 
-// Timing is measured from the actual burst at the rocket's sky target. Every star
-// flies out together and the photo locks in one monotonic pass by ~0.60s. Photos
-// 1–4 begin releasing at 1.04s and are gone at 1.22s; the next photo rocket does not
-// leave the water until a few frames after that, so no white rocket trail ever cuts
-// through a held picture. The last photo begins its release on the 47.323s strong
-// beat (45.837 + 1.486) and is gone 0.32s later, 0.14s before the fourth crown's
-// nominal launch at 47.78s.
+// Timing is measured from the actual burst at the rocket's sky target. The crown
+// flashes first, then the stars fly out in one slow monotonic pass: the core opens
+// first, the body fills in, and the outer stars settle last (all formed by ~1.02s,
+// slower stars by ~1.26s). Photos 1–4 hold the locked picture until 1.42s, then
+// begin a 0.32s release into long-lived drifting embers. The next photo rocket
+// lifts off at that release and climbs for 0.36s, bursting 0.04s after the previous
+// crisp layer is completely gone, so no rocket trail ever crosses a held picture.
+// The last photo starts releasing on the 47.323s strong beat (45.736 + 1.587) and
+// its crisp layer is gone 0.32s later at 47.643s, unchanged, 0.14s before the
+// fourth crown's nominal launch at 47.78s. Its embers then linger for 2–4s like
+// the afterglow of every other shell.
 const BURST_SEC = 0.22; // debug phase label; the shader starts flying at age zero
-const FORM_SEC = 0.60;
-const HOLD_END = 1.04;
-const FADE_SEC = 0.18;
-const LAST_FADE_START = 1.486;
+const FORM_SEC = 1.0;
+const HOLD_END = 1.42;
+const FADE_SEC = 0.32;
+const LAST_FADE_START = 1.587;
 const LAST_FADE_SEC = 0.32;
 
 // Cool burst colours at the moment of ignition. As the stars fly to their pixels
@@ -95,24 +101,24 @@ const PHOTO_POSITION_GLSL = /* glsl */ `
   uniform vec2 uNdcTarget;
   uniform float uNdcFit;
 
-  float photoEaseOutCubic(float x) {
-    float t = clamp(x, 0.0, 1.0);
-    return 1.0 - pow(1.0 - t, 3.0);
-  }
-
   float photoSmoother(float x) {
     float t = clamp(x, 0.0, 1.0);
     return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
   }
 
   vec2 photoSparkLocal(out float gatherOut, out float bloomOut) {
-    // ONE-SHOT FORMATION: all stars leave the burst core together and travel
-    // monotonically to their final pixel with an ease-out curve. The path never
-    // passes the target, never rotates and never comes back; once landed it locks.
-    float flight = clamp(uAge / max(0.001, uFormSec), 0.0, 1.0);
-    float ease = photoEaseOutCubic(flight);
+    // ONE-SHOT BLOOM: every star leaves the burst core and travels monotonically to
+    // its final pixel. The main body takes ~1s with a soft deceleration; a small
+    // per-star spread in delay and duration makes the core open first, the body fill
+    // in, and the outer pixels settle last, so the picture develops like a shell
+    // instead of snapping into place at 0.25s. The path never passes the target,
+    // never rotates and never comes back; once landed it locks.
+    float span = max(0.001, uFormSec) * mix(0.84, 1.16, aSeed.y);
+    float delay = uFormSec * 0.10 * aSeed.z;
+    float flight = clamp((uAge - delay) / span, 0.0, 1.0);
+    float ease = 1.0 - pow(1.0 - flight, 2.6);
     bloomOut = 1.0 - ease;
-    gatherOut = photoSmoother(clamp(flight / 0.94, 0.0, 1.0));
+    gatherOut = photoSmoother(clamp(flight / 0.92, 0.0, 1.0));
     // The hold is locked at the final layout. At release the crisp layer fades in place
     // while the pyro engine takes every star over as a real drifting, falling ember, so
     // the photo dissipates with exactly the same spark physics as the other fireworks.
@@ -417,7 +423,7 @@ export class PhotoFireworks {
       // Safety net for the whole sequence if the final cue is ever skipped.
       this._blockingDeadline = performance.now() + 12000;
     } else if (slot === SLOT_COUNT - 1) {
-      // Last launch: nominal fade-out ends ~2.59s later; keep a generous margin.
+      // Last launch: crisp fade-out ends ~2.27s later; keep a generous margin.
       this._blockingDeadline = performance.now() + 3600;
     }
     if (this.activePhoto < 0) this._phase = 'ascent';
@@ -956,7 +962,7 @@ export class PhotoFireworks {
           // Delay the stationary haze until the stars have almost reached their pixels.
           // Revealing it early reads as a ghost silhouette/outline behind the incoming
           // star field; now the crisp image appears first and its glow blooms in after.
-          float reveal = smoothstep(0.72, 1.0, form);
+          float reveal = smoothstep(0.80, 1.12, form);
           float releaseFade = 1.0 - smoothstep(0.0, 0.72, uFade);
           vec3 c = g.rgb * (uGlowOpacity * reveal * releaseFade * uGain);
           float alpha = max(c.r, max(c.g, c.b));

@@ -16,7 +16,7 @@ import {
 //   3) `17.03s -> 26.28s`: Thrilling Dive-Swoop & Silky Shoulder Look-Back (俯冲掠过 + 丝滑回眸扫视!)
 //   4) `26.28s -> 38.20s`: High Panoramic Harbor Overlook -> Weightless Vocal Slow-Mo Float (高空俯瞰全湾 -> 慢放悬停!)
 //   5) `38.20s -> 59.00s`: Starry Sky Cruise, opening with five photo fireworks
-//      (~38.10 -> 47.64s; each shell blooms into a coloured-star photo), then the fourth
+//      (~38.26 -> 47.64s; each shell blooms into a coloured-star photo), then the fourth
 //      fly-through crown and a one-per-second 5 -> 4 -> 3 -> 2 -> 1 spark-numeral countdown
 //      (nominal 54.00–59.00s)
 //   6) `59.00s -> 65.00s`: Bold Heiti `2027` Climax framed by layered flanking & skyline fireworks
@@ -143,15 +143,18 @@ const TIMELINE_CUES = [
   {at: 32.07,flight: 0.64,allowLow: true,dist: 128,lat: 22,up: -50,type: 'peonyRing',pal: 'sapphireCyan',scale: 1.42,startShift: 8},
   {at: 33.53,flight: 0.74,dist: 94,lat: 0,up: 3,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.48,heavy: true,punch: 0.96,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -46,far: {dist: 300,lat: 72,up: 30,type: 'chrysanthemum',pal: 'kamuroGold',scale: 1.7}},
   {at: 36.56,flight: 0.78,dist: 90,lat: 0,up: 3,type: 'flyThroughCrown',pal: 'crimsonGold',scale: 1.52,heavy: true,punch: 1.02,startShift: 0,twinType: 'peonyRing',twinPal: 'sapphireCyan',twinLat: 46,far: {dist: 305,lat: -70,up: 34,type: 'kamuroWillow',pal: 'kamuroGold',scale: 1.7}},
-  // Photo fireworks — also the pre-analysed BGM beat anchors (38.616 / 40.404 / 42.261 /
-  // 44.073 / 45.837s). Each rocket climbs from the water and, on arrival, bursts into a
-  // photo made of coloured star pixels. The 0.52s ascent launches each next rocket just
-  // after the previous photo has finished fading, so no trail cuts through a held image.
-  {at: 38.616,flight: 0.52,dist: 126,lat: 0,up: 15,photo: 0,startShift: -16,curveArcX: -12},
-  {at: 40.404,flight: 0.52,dist: 128,lat: 0,up: 16,photo: 1,startShift: 14,curveArcX: 10},
-  {at: 42.261,flight: 0.52,dist: 130,lat: 0,up: 15,photo: 2,startShift: -14,curveArcX: -10},
-  {at: 44.073,flight: 0.52,dist: 128,lat: 0,up: 16,photo: 3,startShift: 16,curveArcX: 12},
-  {at: 45.837,flight: 0.52,dist: 126,lat: 0,up: 17,photo: 4,startShift: 0,curveArcX: 0},
+  // Photo fireworks — fixed cue anchors (38.616 / 40.396 / 42.176 / 43.956 / 45.736s).
+  // Each rocket climbs 0.36s from the water and, on arrival, bursts into a photo made of
+  // coloured star pixels. The photo holds until 1.42s, then dissolves over 0.32s into
+  // long-lived drifting embers; the next rocket lifts off at that release and bursts
+  // 0.04s after the previous crisp layer is gone, so no trail cuts through a held image.
+  // The last three anchors sit slightly earlier than before (by ~0.1s) so the last
+  // photo keeps its 47.323s strong-beat release and its crisp layer still ends at 47.643s.
+  {at: 38.616,flight: 0.36,dist: 126,lat: 0,up: 15,photo: 0,startShift: -16,curveArcX: -12},
+  {at: 40.396,flight: 0.36,dist: 128,lat: 0,up: 16,photo: 1,startShift: 14,curveArcX: 10},
+  {at: 42.176,flight: 0.36,dist: 130,lat: 0,up: 15,photo: 2,startShift: -14,curveArcX: -10},
+  {at: 43.956,flight: 0.36,dist: 128,lat: 0,up: 16,photo: 3,startShift: 16,curveArcX: 12},
+  {at: 45.736,flight: 0.36,dist: 126,lat: 0,up: 17,photo: 4,startShift: 0,curveArcX: 0},
   {at: 48.56,flight: 0.78,dist: 90,lat: 0,up: 2,type: 'flyThroughCrown',pal: 'amberCopper',scale: 1.5,heavy: true,punch: 1.04,startShift: 0,twinType: 'heartBurst',twinPal: 'sakuraRose',twinLat: -46,far: {dist: 305,lat: 72,up: 32,type: 'chrysanthemum',pal: 'titaniumWhite',scale: 1.7}},
   {at: 49.83,flight: 0.7,dist: 172,lat: 72,up: 18,type: 'chrysanthemum',pal: 'emeraldGold',scale: 1.52,startShift: 18,twinType: 'spiralGalaxy',twinPal: 'amethystGold',twinLat: -72},
   // The final 5→1 countdown + `2027` block is deliberately NOT in this list. It
@@ -682,7 +685,7 @@ export class FPVDroneDirector {
         type: 'chrysanthemum',
         scale: 1.0,
         palette: 'titaniumWhite',
-        flightTime: flight || 0.52,
+        flightTime: flight || 0.36,
         facingQuat: facing,
         curveArcX: c.curveArcX !== undefined ? c.curveArcX : 0,
         // Share the countdown's white-beam ascent so photo shells read as the same

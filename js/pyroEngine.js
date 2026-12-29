@@ -971,6 +971,8 @@ export class PhotorealPyroEngine {
   // normal-blended star layer. The crown is sized for the larger photo canvas:
   // fast, lightly damped rays reach past the image edges while a cool blue, ice,
   // violet and aqua spark field frames the bloom (with a rare champagne accent).
+  // Rays and sparks now live a little longer (0.85-1.3s / 0.9-1.85s) so the
+  // bloom keeps its firework halo while the picture slowly develops beneath it.
   spawnPhotoBurstCrown(center, facingQuat, intensity = 1.0) {
     const q = facingQuat || new THREE.Quaternion();
     const cIceHead = new THREE.Color(0xf4faff);
@@ -990,12 +992,12 @@ export class PhotorealPyroEngine {
     this._spawnCoreFlash(center, cIceHead, 0.92 * boost);
     this._registerAmbientFlash(center, new THREE.Color(0xbfe4ff), 0.48 * boost);
 
-    const rayN = Math.round(42 * this.densityScale);
+    const rayN = Math.round(48 * this.densityScale);
     const dir = new THREE.Vector3();
     const off = new THREE.Vector3();
     for (let k = 0; k < rayN; k++) {
       const a = (k / rayN) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
-      const sp = (240 + Math.random() * 250) * boost;
+      const sp = (230 + Math.random() * 240) * boost;
       dir.set(Math.cos(a) * sp, Math.sin(a) * sp, (Math.random() - 0.5) * sp * 0.34).applyQuaternion(q);
       const kind = k % 7;
       let head = cIceHead;
@@ -1023,12 +1025,12 @@ export class PhotorealPyroEngine {
         center.x + dir.x * 0.02, center.y + dir.y * 0.02, center.z + dir.z * 0.02,
         dir.x, dir.y + 2.8, dir.z,
         head, tail,
-        0.72 + Math.random() * 0.36,
-        0.31, 0.962, 4.2, 0.10, 0.018
+        0.85 + Math.random() * 0.45,
+        0.32, 0.962, 3.8, 0.10, 0.018
       );
     }
 
-    const sparkN = Math.round(560 * this.densityScale);
+    const sparkN = Math.round(720 * this.densityScale);
     for (let k = 0; k < sparkN; k++) {
       const u = Math.random() * 2 - 1;
       const th = Math.random() * Math.PI * 2;
@@ -1036,7 +1038,7 @@ export class PhotorealPyroEngine {
       const dx = rr * Math.cos(th);
       const dy = u;
       const dz = rr * Math.sin(th);
-      const sp = (110 + Math.pow(Math.random(), 0.72) * 270) * boost;
+      const sp = (100 + Math.pow(Math.random(), 0.72) * 270) * boost;
       const r0 = 1.6 + Math.random() * 4.2;
       dir.set(dx * sp, dy * sp, dz * sp * 0.72).applyQuaternion(q);
       off.set(dx * r0, dy * r0 + 2.0, dz * r0 * 0.72).applyQuaternion(q);
@@ -1064,9 +1066,9 @@ export class PhotorealPyroEngine {
         center.x + off.x, center.y + off.y, center.z + off.z,
         dir.x, dir.y + 2.6, dir.z,
         head, tail,
-        0.75 + Math.random() * 0.65,
-        1.8 + Math.random() * 1.0,
-        0.947, 5.8,
+        0.90 + Math.random() * 0.95,
+        1.8 + Math.random() * 1.05,
+        0.950, 5.4,
         null, k % 6 === 0 ? 1 : 0
       );
     }
@@ -1074,10 +1076,11 @@ export class PhotorealPyroEngine {
 
   // PHOTO EMBER HAND-OFF — at the photo's release every star in the crisp star layer
   // is handed over to this same spark field. From here it behaves exactly like the
-  // `2027` / countdown and shell embers: a gentle outward scatter, drag, gravity,
-  // crackle and a fade into the same cold dying-ember blue. The photo layer crossfades
-  // out in place during the first frames, so the picture visibly turns into its own
-  // falling sparks rather than simply fading away.
+  // shell embers: a gentle outward scatter, drag, gravity, crackle and a fade into
+  // the same cold dying-ember blue. The scatter is deliberately small and the
+  // lifetimes are full firework lengths (2.3-3.7s), so the picture loosens slowly
+  // and hangs in the sky like the other shells' afterglow instead of vanishing in
+  // half a second. The crisp layer crossfades out over 0.32s while its stars drift.
   spawnPhotoEmbers(payload) {
     if (!payload) return 0;
     const { positions, colors, count, center, right, up, forward } = payload;
@@ -1115,16 +1118,16 @@ export class PhotorealPyroEngine {
       dx /= len;
       dy /= len;
       dz /= len;
-      // A real break-up, not a slow slide: enough initial speed that the picture opens
-      // into a drifting ember cloud within a few frames, while drag (below) makes the
-      // burst quickly decelerate and start to fall like the shell sparks.
-      const scatter = 16.0 + rnd() * 54.0;
-      const jr = (rnd() - 0.5) * 34.0;
-      const ju = (rnd() - 0.5) * 20.0 + 5.0;
-      const jf = (rnd() - 0.5) * 36.0;
+      // A slow loosening, not a fast break-up: just enough outward velocity for each
+      // pixel to breathe apart, while drag and a gentle gravity let the whole picture
+      // hang in the air for a few seconds like the embers of a real shell.
+      const scatter = 7.0 + rnd() * 22.0;
+      const jr = (rnd() - 0.5) * 15.0;
+      const ju = (rnd() - 0.5) * 9.0 + 3.0;
+      const jf = (rnd() - 0.5) * 16.0;
       const vx = dx * scatter + right.x * jr + up.x * ju + forward.x * jf;
       const vy =
-        dy * scatter + right.y * jr + up.y * ju + forward.y * jf + 2.0;
+        dy * scatter + right.y * jr + up.y * ju + forward.y * jf + 1.2;
       const vz = dz * scatter + right.z * jr + up.z * ju + forward.z * jf;
 
       // The star colours are perceptual sRGB values; the spark field works in linear
@@ -1133,9 +1136,9 @@ export class PhotorealPyroEngine {
       // photo's full brightness would clip the figure to white before it has a chance
       // to spread, losing the picture's own colours during the hand-off.
       start.setRGB(
-        Math.min(1, colors[k3] * 0.72),
-        Math.min(1, colors[k3 + 1] * 0.72),
-        Math.min(1, colors[k3 + 2] * 0.72),
+        Math.min(1, colors[k3] * 0.80),
+        Math.min(1, colors[k3 + 1] * 0.80),
+        Math.min(1, colors[k3 + 2] * 0.80),
         THREE.SRGBColorSpace
       );
       this._spawnSpark(
@@ -1147,14 +1150,13 @@ export class PhotorealPyroEngine {
         vz,
         start,
         dying,
-        // Short enough that the last embers die before the next photo bursts (the
-        // tightest burst gap is 1.764s and release happens at 1.04s), so they never
-        // linger as a ghost outline under the next image while still falling like
-        // ordinary shell sparks after release.
-        0.50 + rnd() * 0.18,
+        // Full firework-ember lifetime (like a chrysanthemum or willow): the photo
+        // keeps glowing and drifting for a few seconds after its crisp layer fades,
+        // overlapping the next rocket and crown as ordinary afterglow does.
+        2.3 + rnd() * 1.4,
         1.65 + rnd() * 0.85,
-        0.962 + rnd() * 0.012,
-        6.0 + rnd() * 5.0,
+        0.966 + rnd() * 0.012,
+        4.2 + rnd() * 3.6,
         null,
         k % 9 === 0 ? 1 : 0
       );
@@ -1662,12 +1664,14 @@ export class PhotorealPyroEngine {
     this.bokehBoost = 0;
   }
 
-  // Gently clear earlier ambience as the first photo rocket lifts off so the sky is
-  // clean by the time the first photo blossoms. Existing sparks, non-rocket rays and
-  // smoke fade within `fadeSec`; rockets launched afterwards keep their tails, and
-  // pending delayed sub-bursts are cancelled. Later photo burst rays are unaffected.
-  beginPhotoSkyClear(fadeSec = 0.55) {
-    const fade = Math.max(0.08, Math.min(1.2, fadeSec));
+  // Smooth hand-off into the photo sequence. As the first photo rocket lifts off,
+  // the previous act's sparks, rays and smoke are given a long, tapered fade instead
+  // of being snuffed out: every existing ember keeps its position and velocity, its
+  // remaining lifetime is capped to `fadeSec`, and old crowns stop spawning new
+  // sparks. The old firework therefore keeps moving and dims gradually beneath the
+  // first photo's bloom instead of vanishing in a few frames.
+  beginPhotoSkyFade(fadeSec = 1.05) {
+    const fade = Math.max(0.35, Math.min(1.8, fadeSec));
     const rocketTails = new Set();
     for (const rk of this.rockets) {
       if (rk.tailRay) rocketTails.add(rk.tailRay);
@@ -1677,13 +1681,15 @@ export class PhotorealPyroEngine {
       const r = this.rays[i];
       if (rocketTails.has(r)) continue;
       r.maxLife = Math.min(r.maxLife, fade);
-      // Stop old crowns from spawning fresh sparks while they fade; otherwise a
-      // huge ember cloud would still be alive by the time the first photo bursts.
+      // Old crowns stop spawning fresh sparks; otherwise new sparks would outlive
+      // the taper and keep the old sky bright over the photo bloom.
       r.sparkRate = 0;
     }
     for (let i = 0; i < this.activeSparks; i++) {
       this.sMaxLife[i] = Math.min(this.sMaxLife[i], fade);
     }
+    // Pending secondary bursts from the previous act belong to the old sky; do not
+    // let them re-ignite after the hand-off.
     this.subBursts.length = 0;
     this.ashReignites.length = 0;
     for (const s of this.smokePool) {

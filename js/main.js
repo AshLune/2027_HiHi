@@ -532,19 +532,20 @@ class FPVFireworksApp {
   }
 
   // Photo fireworks ------------------------------------------------------------
-  // Called by FPVDroneDirector the moment a photo rocket lifts off. Before the first
-  // photo the previous fly-through crown's embers are gently cleared; later photo
-  // embers are allowed to burn out naturally like every other firework. Inputs and
-  // gestures stay locked until the final photo's crisp layer has released.
+  // Called by FPVDroneDirector the moment a photo rocket lifts off. Before the
+  // first photo the previous fly-through crown is not cut out of the frame: its
+  // embers, rays and smoke keep their motion and receive a long, tapered fade
+  // (~1.05s) so the old firework finishes naturally beneath the new bloom.
+  // Later photos clear nothing; their embers drift and fall on their own.
+  // Inputs and gestures stay locked until the final photo's crisp layer has released.
   _onPhotoFireworkLaunch(index) {
     this.photoFireworks.noteLaunch(index);
-    // Clear the previous fly-through crown's embers before the first photo only. Later
-    // photos let earlier photo embers and crown sparks fade naturally, exactly like the
-    // rest of the show's fireworks, instead of snuffing them out at every launch.
     if (index % 5 === 0) {
-      // The vocal slow-mo before 38.1s advances the particle clock at ~0.22x, so a
-      // 0.38s fade still finishes before the 38.616s first burst.
-      this.pyro.beginPhotoSkyClear(0.38);
+      // Long, smooth hand-off instead of a fast clear: the old embers keep moving
+      // while their remaining lifetimes are tapered over about a second, and old
+      // crowns stop spawning fresh sparks. This removes the abrupt "freeze" that a
+      // short 0.38s clamp produced right as the photo sequence began.
+      this.pyro.beginPhotoSkyFade(1.05);
     }
   }
 
