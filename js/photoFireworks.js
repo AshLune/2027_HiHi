@@ -37,6 +37,12 @@ const SAMPLE_SIDE = 640;
 const GLOW_LONG_SIDE = 224;
 const GLOW_OPACITY = 0.82;
 const GLOW_GAIN = 3.4;
+// Star budget split: most stars are an even low-discrepancy fill of the foreground,
+// then an extra edge/detail pass is laid over it, plus a few percent cold dust on the
+// pale backdrop. This avoids the random clumps and see-through holes that purely
+// importance-weighted rejection sampling produces inside coloured areas.
+const DETAIL_SHARE = 0.28;
+const DUST_SHARE = 0.035;
 const R2_GOLDEN = 1.32471795724474602596;
 const R2_A1 = 1 / R2_GOLDEN;
 const R2_A2 = 1 / (R2_GOLDEN * R2_GOLDEN);
@@ -190,6 +196,10 @@ function boxBlur(src, w, h, radius) {
 // (cream bellies, light clothes) stay foreground. This keeps a yellow character's
 // pale belly as bright warm-white stars instead of dissolving it into the blue dust
 // and merging it with the white background.
+// A second pass catches large, nearly neutral pale pockets that are enclosed by the
+// subject or ground shadow (e.g. the white gap between legs or the studio floor under
+// the feet). Small neutral pockets such as teeth or belly glints are left as foreground
+// by the size and saturation thresholds.
 function buildBackdropMask(lum, sat, w, h) {
   const mask = new Uint8Array(w * h);
   const queue = new Int32Array(w * h);
@@ -217,6 +227,45 @@ function buildBackdropMask(lum, sat, w, h) {
     if (x < w - 1) consider(i + 1);
     if (y > 0) consider(i - w);
     if (y < h - 1) consider(i + w);
+  }
+
+  const visited = new Uint8Array(w * h);
+  const comp = [];
+  const minPocket = Math.max(48, Math.round(w * h * 0.01));
+  for (let start = 0; start < w * h; start++) {
+    if (mask[start] || visited[start] || lum[start] <= 0.5 || sat[start] >= 0.14) continue;
+    let qh = 0;
+    let qt = 0;
+    queue[qt++] = start;
+    visited[start] = 1;
+    comp.length = 0;
+    let satSum = 0;
+    while (qh < qt) {
+      const i = queue[qh++];
+      comp.push(i);
+      satSum += sat[i];
+      const x = i % w;
+      const y = (i - x) / w;
+      if (x > 0 && !mask[i - 1] && !visited[i - 1] && lum[i - 1] > 0.5 && sat[i - 1] < 0.14) {
+        visited[i - 1] = 1;
+        queue[qt++] = i - 1;
+      }
+      if (x < w - 1 && !mask[i + 1] && !visited[i + 1] && lum[i + 1] > 0.5 && sat[i + 1] < 0.14) {
+        visited[i + 1] = 1;
+        queue[qt++] = i + 1;
+      }
+      if (y > 0 && !mask[i - w] && !visited[i - w] && lum[i - w] > 0.5 && sat[i - w] < 0.14) {
+        visited[i - w] = 1;
+        queue[qt++] = i - w;
+      }
+      if (y < h - 1 && !mask[i + w] && !visited[i + w] && lum[i + w] > 0.5 && sat[i + w] < 0.14) {
+        visited[i + w] = 1;
+        queue[qt++] = i + w;
+      }
+    }
+    if (comp.length >= minPocket && satSum / comp.length < 0.09) {
+      for (let c = 0; c < comp.length; c++) mask[comp[c]] = 1;
+    }
   }
   return mask;
 }
@@ -569,6 +618,14 @@ export class PhotoFireworks {
       fadeSec: active ? this._activeFadeSec : null,
       particles: this._particleCount,
       dust: active ? this._photos[this.activePhoto]?.dust ?? 0 : 0,
+      sampling: active
+        ? {
+            detail: this._photos[this.activePhoto]?.detailCount ?? 0,
+            fill: this._photos[this.activePhoto]?.fillCount ?? 0,
+            dust: this._photos[this.activePhoto]?.dust ?? 0,
+            candidates: this._photos[this.activePhoto]?.candidates ?? 0,
+          }
+        : null,
       released: this._releaseFired,
       custom: this._usingCustom,
       layout: this._layout
@@ -1417,6 +1474,27 @@ export class PhotoFireworks {
     }
 
     const backdrop = buildBackdropMask(lum, sat, sw, sh);
+    // Transparent pixels and trimmed strips are never sampled; keep them out of the
+    // foreground so the fill / detail passes only land on real image content.
+    for (let i = 0; i < count; i++) {
+      if (alpha[i] < 0.5) backdrop[i] = 1;
+    }
+    let fgPixels = 0;
+    let bgPixels = 0;
+    for (let i = 0; i < count; i++) {
+      if (alpha[i] < 0.5) continue;
+      if (backdrop[i]) bgPixels++;
+      else fgPixels++;
+    }
+    // A nearly all-white picture has no meaningful foreground to segment; fall back to
+    // treating the whole (valid) image as foreground rather than producing no stars.
+    if (fgPixels < Math.max(1, Math.round(count * 0.0005))) {
+      for (let i = 0; i < count; i++) {
+        if (alpha[i] >= 0.5) backdrop[i] = 0;
+      }
+      fgPixels += bgPixels;
+      bgPixels = 0;
+    }
     // A small-radius luminance average for local-contrast (unsharp) enhancement.
     // The cartoon photos are smooth yellow-on-yellow; boosting local folds and
     // creases makes hands, brows and mouths readable once they become star points.
@@ -1430,13 +1508,13 @@ export class PhotoFireworks {
     // expressions are defined only by soft shading) get a stronger contrast lift than
     // already high-contrast photos, so every source keeps readable modelling.
     let detailSum = 0;
-    let detailCount = 0;
+    let fgDetailCount = 0;
     for (let i = 0; i < count; i++) {
       if (backdrop[i] || alpha[i] < 0.5) continue;
       detailSum += Math.abs(lum[i] - localLuma[i]);
-      detailCount++;
+      fgDetailCount++;
     }
-    const meanDetail = detailCount > 0 ? detailSum / detailCount : 0.012;
+    const meanDetail = fgDetailCount > 0 ? detailSum / fgDetailCount : 0.012;
     const detailGain = THREE.MathUtils.clamp(
       1.15 * (0.02 / Math.max(0.006, meanDetail)),
       1.15,
@@ -1484,31 +1562,52 @@ export class PhotoFireworks {
       sh,
       Math.max(2, Math.round(Math.max(sw, sh) / 34))
     );
-    const acceptance = new Float32Array(count);
-    let maxAccept = 0.0001;
+    const detailAccept = new Float32Array(count);
+    const dustAccept = new Float32Array(count);
+    let maxDetail = 0.0001;
+    let maxDust = 0.0001;
     for (let i = 0; i < count; i++) {
-      // Blur gives foreground interiors a soft fill; on the backdrop it only adds a
-      // narrow halo, keeping the pale dust sparse.
-      const lift = backdrop[i] ? 0.11 : 0.42;
-      const total = alpha[i] < 0.5 ? 0 : rawWeight[i] + blurred[i] * lift;
-      acceptance[i] = total;
-      if (total > maxAccept) maxAccept = total;
+      if (alpha[i] < 0.5) continue;
+      if (backdrop[i]) {
+        // Backdrop dust: a faint floor plus a narrow halo lifted by the blurred
+        // foreground, so far corners stay dark while the silhouette gets soft dust.
+        const w = rawWeight[i] + blurred[i] * 0.11;
+        dustAccept[i] = w;
+        if (w > maxDust) maxDust = w;
+      } else {
+        detailAccept[i] = rawWeight[i];
+        if (rawWeight[i] > maxDetail) maxDetail = rawWeight[i];
+      }
     }
-    for (let i = 0; i < count; i++) acceptance[i] = clamp01(acceptance[i] / maxAccept);
+    for (let i = 0; i < count; i++) {
+      detailAccept[i] = clamp01(detailAccept[i] / maxDetail);
+      dustAccept[i] = clamp01(dustAccept[i] / maxDust);
+    }
 
-    // ----- Low-discrepancy, importance-weighted star sampling -----
-    // Candidates are evenly spread over the whole photo, then accepted in proportion
-    // to the weight map. A small floor keeps a faint cool-dust halo in pale photos.
+    // ----- Layered low-discrepancy star sampling -----
+    // One R2 candidate stream is consumed across three budgets:
+    //   1) detail: foreground candidates accepted by edge/shadow importance, tracing
+    //      eyes, mouths, hands and the silhouette;
+    //   2) fill: every foreground candidate is accepted, giving an even, blue-noise-like
+    //      carpet across the subject so coloured areas no longer show through as holes;
+    //   3) dust: backdrop candidates biased toward the halo hugging the subject.
     const N = this._particleCount;
+    const detailCount = Math.round(N * DETAIL_SHARE);
+    const dustCount = bgPixels >= count * 0.02 ? Math.round(N * DUST_SHARE) : 0;
+    const fillCount = N - detailCount - dustCount;
     const colors = new Float32Array(N * 3);
     const us = new Float32Array(N);
     const vs = new Float32Array(N);
     const bgness = new Float32Array(N);
     const rng = mulberry32((0x2027c0de ^ (slot * 0x9e3779b1)) >>> 0);
     const seqBase = slot * 8191;
-    const maxCandidates = N * 30;
+    const maxCandidates = N * 14;
     let accepted = 0;
     let candidate = 0;
+    let detailLeft = detailCount;
+    let fillLeft = fillCount;
+    let dustLeft = dustCount;
+    let phase = detailLeft > 0 ? 'detail' : fillLeft > 0 ? 'fill' : 'dust';
 
     while (accepted < N) {
       const seq = candidate + seqBase;
@@ -1529,12 +1628,35 @@ export class PhotoFireworks {
       const w01 = (1 - tx) * ty;
       const w11 = tx * ty;
 
-      const a00 = acceptance[y0 * sw + x0];
-      const a10 = acceptance[y0 * sw + x1];
-      const a01 = acceptance[y1 * sw + x0];
-      const a11 = acceptance[y1 * sw + x1];
-      const accept = a00 * w00 + a10 * w10 + a01 * w01 + a11 * w11;
-      if (!force && rng() >= accept) continue;
+      const b00 = backdrop[y0 * sw + x0];
+      const b10 = backdrop[y0 * sw + x1];
+      const b01 = backdrop[y1 * sw + x0];
+      const b11 = backdrop[y1 * sw + x1];
+      const bgF = b00 * w00 + b10 * w10 + b01 * w01 + b11 * w11;
+
+      if (!force) {
+        if (phase === 'detail') {
+          if (bgF >= 0.5) continue;
+          const p =
+            detailAccept[y0 * sw + x0] * w00 +
+            detailAccept[y0 * sw + x1] * w10 +
+            detailAccept[y1 * sw + x0] * w01 +
+            detailAccept[y1 * sw + x1] * w11;
+          if (rng() >= p) continue;
+        } else if (phase === 'fill') {
+          // Deterministic acceptance: the R2 stream is already evenly spread, so taking
+          // every foreground candidate gives even coverage with no random clumping.
+          if (bgF >= 0.5) continue;
+        } else {
+          if (bgF < 0.5) continue;
+          const p =
+            dustAccept[y0 * sw + x0] * w00 +
+            dustAccept[y0 * sw + x1] * w10 +
+            dustAccept[y1 * sw + x0] * w01 +
+            dustAccept[y1 * sw + x1] * w11;
+          if (rng() >= p) continue;
+        }
+      }
 
       const i00 = (y0 * sw + x0) * 4;
       const i10 = (y0 * sw + x1) * 4;
@@ -1578,11 +1700,18 @@ export class PhotoFireworks {
       colors[k * 3 + 2] = b;
       us[k] = u;
       vs[k] = v;
-      bgness[k] =
-        backdrop[y0 * sw + x0] * w00 +
-        backdrop[y0 * sw + x1] * w10 +
-        backdrop[y1 * sw + x0] * w01 +
-        backdrop[y1 * sw + x1] * w11;
+      bgness[k] = bgF;
+
+      if (phase === 'detail') {
+        detailLeft--;
+        if (detailLeft <= 0) phase = fillLeft > 0 ? 'fill' : dustLeft > 0 ? 'dust' : 'done';
+      } else if (phase === 'fill') {
+        fillLeft--;
+        if (fillLeft <= 0) phase = dustLeft > 0 ? 'dust' : 'done';
+      } else if (phase === 'dust') {
+        dustLeft--;
+        if (dustLeft <= 0) phase = 'done';
+      }
     }
 
     // ----- Cool grade -----
@@ -1712,6 +1841,18 @@ export class PhotoFireworks {
       glowData[i * 4 + 3] = 255;
     }
 
-    return { colors, aspect, us, vs, dust, glowData, glowW: gw, glowH: gh };
+    return {
+      colors,
+      aspect,
+      us,
+      vs,
+      dust,
+      detailCount,
+      fillCount,
+      candidates: candidate,
+      glowData,
+      glowW: gw,
+      glowH: gh,
+    };
   }
 }
