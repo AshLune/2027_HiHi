@@ -7,11 +7,11 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PhotorealPyroEngine } from './pyroEngine.js';
 import { NightSkyHorizon } from './skyHorizon.js';
 import { FPVDroneDirector, FINALE_START } from './fpvFlight.js';
-import { CROSSING_2027_LEAD_IN } from './crossing2027.js';
+import { CROSSING_2027_BLOOM_AT, CROSSING_2027_LEAD_IN } from './crossing2027.js';
 import { PhotoFireworks } from './photoFireworks.js';
 import { MusicEngine } from './audio.js';
 import { HandGestureController } from './gestures.js';
-import { pickBeatForCue } from './beatSync.js';
+import { pickBeatForCue, pickClimaxForBloom } from './beatSync.js';
 
 class FPVFireworksApp {
   constructor() {
@@ -589,19 +589,43 @@ class FPVFireworksApp {
   }
 
   // Called once per lap, just before the 5→1 countdown, to choose a small shared
-  // offset for the entire countdown + `2027` block. The goal is to make the
-  // `2027` launch land on a strong beat while keeping every numeral exactly one
-  // second apart and preserving the 1s gap from `1` to the `2027` launch.
-  // The plan is prepared at ~52.5s, which leaves enough lead for a shift up to
-  // 0.45s earlier; later shifts are capped at 0.65s so the finale still hands off
-  // to the 62.5s loop return. A null return means the audio clock is unavailable,
-  // in which case the director uses its first-lap beat-locked fallback shift.
+  // offset for the entire countdown + `2027` block. The preferred rule locks the
+  // `2027` bloom (成字, nominal 59.72s) to the BGM's climax drop (see
+  // bgmClimax.js): the whole module shifts rigidly so the bloom lands on that
+  // hit while every numeral stays exactly one second apart and the 1s gap from
+  // `1` to the `2027` launch is preserved. If no climax is reachable in the
+  // window, fall back to the previous rule: make the `2027` launch land on a
+  // strong beat. The plan is prepared at ~52.5s, which leaves enough lead for a
+  // shift up to 0.45s earlier; later shifts are capped at 0.65s so the finale
+  // still hands off to the 62.5s loop return. A null return means the audio
+  // clock is unavailable, in which case the director uses its first-lap
+  // beat-locked fallback shift.
   _resolveFinaleBeat(nominalLaunch, loopTime) {
     const audioNow = this.music.getCurrentTime();
     if (audioNow === null) return null;
     const leadSec = nominalLaunch - loopTime;
     if (!(leadSec > 0.5)) return null;
 
+    // Audio time at which 2027 would bloom with no shift. With an aligned
+    // first-lap music start this sits near 59.72-59.84s; the climax anchor at
+    // 60.18s needs only a small forward shift, inside the finale's window.
+    const targetBloomAudio = audioNow + (CROSSING_2027_BLOOM_AT - loopTime);
+    const climax = pickClimaxForBloom(targetBloomAudio, {
+      windowEarlySec: 0.45,
+      windowLateSec: 0.65,
+    });
+    if (climax) {
+      return {
+        shift: climax.delta,
+        source: 'climax',
+        accent: 0,
+        beatAudioTime: null,
+        bloomAudioTime: climax.beatTime,
+        climaxAudioTime: climax.beatTime,
+      };
+    }
+
+    // Fallback: 2027 launch on a nearby strong beat (the previous behavior).
     const snap = pickBeatForCue(audioNow, leadSec, {
       windowEarlySec: 0.45,
       windowLateSec: 0.65,
@@ -614,6 +638,8 @@ class FPVFireworksApp {
       source: useBeat ? 'accent' : 'nominal',
       accent: useBeat ? snap.accent : 0,
       beatAudioTime: useBeat ? snap.beatTime : null,
+      bloomAudioTime: targetBloomAudio + shift,
+      climaxAudioTime: null,
     };
   }
 
