@@ -27,7 +27,7 @@ import {
 //      Cruise laps that do NOT carry the 跨越2027 module (the second lap onward,
 //      and the lap after a manual module replay) fill this slot with ordinary
 //      replacement fireworks instead: restored ambient pairs at 52.14/54.45/55.62s,
-//      a bridge pair at 57.38s, and four symmetric left/right/skyline finale waves
+//      a bridge trio at 57.38s, and four symmetric left/right/skyline finale waves
 //      at 59.15/60.12/61.05/61.92s. Those laps have no 2027 glyph, countdown,
 //      camera lock or finale bloom; their embers ease into the 62.5s return.
 //
