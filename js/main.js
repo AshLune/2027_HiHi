@@ -183,7 +183,27 @@ class FPVFireworksApp {
         const pan = THREE.MathUtils.clamp(dx / 85, -0.85, 0.85);
         this.music.playRocketLaunch(pan, isHero);
       },
-      this.isMobile
+      this.isMobile,
+      // Light one-shot camera jolt only at actual firework detonations. This is
+      // separate from onBoomAudio, so secondary shaku crackle waves and
+      // sub-bursts never shake the camera.
+      (pos, scale, type) => {
+        if (!this.director) return;
+        const dist = pos.distanceTo(this.camera.position);
+        const isHero = type === '2027' || type === 'countdown' || type === 'shakuDama';
+        const proximity = isHero ? 1.0 : THREE.MathUtils.clamp(1 - dist / 180, 0.08, 1.0);
+        const base =
+          type === '2027'
+            ? 0.16
+            : type === 'countdown'
+              ? 0.11
+              : type === 'shakuDama'
+                ? 0.22
+                : type === 'flyThroughCrown'
+                  ? 0.26
+                  : 0.14;
+        this.director.addExplosionShake(base * proximity);
+      }
     );
     this.photoFireworks.setReleaseHandler((payload) => this.pyro.spawnPhotoEmbers(payload));
 
@@ -530,8 +550,8 @@ class FPVFireworksApp {
 
   // Called by the pyro rocket at arrival. The live camera is handed to the star
   // renderer as the world anchor; a digit-style ice/ray crown and boom mark the
-  // burst while the star bloom gathers into the photo. The camera itself stays
-  // steady (no shake kick).
+  // burst while the star bloom gathers into the photo. The camera gets only a
+  // light one-shot explosion jolt here; there is no persistent shake.
   _onPhotoFireworkBurst(index, target, facing) {
     this.camera.updateMatrixWorld(true);
     this.photoFireworks.startPhotoFirework(index, target, this.camera);
@@ -539,6 +559,7 @@ class FPVFireworksApp {
 
     const pan = THREE.MathUtils.clamp((target.x - this.camera.position.x) / 85, -0.85, 0.85);
     this.music.playFireworkBoom(1.52, pan, 'kamuroWillow');
+    this.director.addExplosionShake(0.11);
     const round3 = (v) => Math.round(v * 1000) / 1000;
     const audioTime = this.music.getCurrentTime();
     this._photoBurstHistory.push({
@@ -684,6 +705,7 @@ class FPVFireworksApp {
           return t === null ? null : Math.round(t * 100) / 100;
         })(),
         loopTime: Math.round(this.director.loopTime * 100) / 100,
+        explosionShake: Math.round(this.director.explosionShake * 1000) / 1000,
         photoFireworksActive: this.photoFireworks.isActive,
         photoFireworksBlocking: this.photoFireworks.isBlocking,
         photoRockets: this.pyro.rockets.filter((rk) => rk.skipBurst).length,

@@ -142,9 +142,13 @@ function packColorSqrt(arr, idx, c) {
 }
 
 export class PhotorealPyroEngine {
-  constructor(scene, onBoomAudio, onCityFlash, onLaunchAudio, isMobile = false) {
+  constructor(scene, onBoomAudio, onCityFlash, onLaunchAudio, isMobile = false, onExplosion = null) {
     this.scene = scene;
     this.onBoomAudio = onBoomAudio || (() => {});
+    // Dedicated detonation-instant hook for the camera's one-shot explosion
+    // jolt. Unlike onBoomAudio (which also fires for secondary crackle waves
+    // and sub-bursts), this fires only at the actual firework burst.
+    this.onExplosion = typeof onExplosion === 'function' ? onExplosion : () => {};
     this.onCityFlash = onCityFlash || (() => {});
     this.onLaunchAudio = onLaunchAudio || (() => {});
     this.isMobile = !!isMobile;
@@ -936,6 +940,8 @@ export class PhotorealPyroEngine {
 
     const isNarrow = (typeof window !== 'undefined' ? window.innerWidth : 1280) <= 760;
     const colors = DIGIT_GLYPH_COLORS[isNarrow ? 'narrow' : 'wide'];
+    // One light camera jolt for the whole 2027 formation (not once per stroke).
+    if (digitIndex === 0) this.onExplosion(digitCenter, 1.95, '2027');
     if (digitIndex === 0 || digitIndex === 2) {
       this.onBoomAudio(digitCenter, 1.95, 'kamuroWillow');
       this._registerAmbientFlash(digitCenter, colors.edge, isNarrow ? 0.48 : 0.65);
@@ -952,6 +958,7 @@ export class PhotorealPyroEngine {
 
     const isNarrow = (typeof window !== 'undefined' ? window.innerWidth : 1280) <= 760;
     const colors = DIGIT_GLYPH_COLORS[isNarrow ? 'narrow' : 'wide'];
+    this.onExplosion(center, 1.58, 'countdown');
     this.onBoomAudio(center, 1.58, 'kamuroWillow');
     this._registerAmbientFlash(center, colors.edge, 0.38);
     this._detonateIceDigit(strokeNodes, center, facingQuat, scale, 'countdown', isNarrow, colors);
@@ -1253,6 +1260,7 @@ export class PhotorealPyroEngine {
     const pal = PYRO_PALETTES[paletteKey] || PYRO_PALETTES.kamuroGold;
     const densityMul = (isDistant ? 0.68 : 1.15) * this.densityScale;
 
+    this.onExplosion(center, scale, type);
     this._spawnCoreFlash(center, pal.core, scale * (type === 'shakuDama' ? 0.24 : isDistant ? 0.22 : 0.36));
     // Warmly lit volumetric pyrotechnic smoke clouds (skip right behind `2027` during Shaku-dama so digits stay crisp!)
     if (type !== 'shakuDama') {
