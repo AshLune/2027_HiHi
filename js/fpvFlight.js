@@ -214,6 +214,16 @@ const FREE_LOOK_PITCH_PER_PX = 0.0013;
 const VIEW_FOLLOW_RATE = 6.5;
 const ROLL_FOLLOW_RATE = 6.0;
 
+// 逍遥 free-flight envelope. The old limits (horizontal radius 540, height
+// -55..220) pinned the camera after a few seconds of normal forward flight, so
+// turning the view could no longer make the drone keep flying that way. Keep
+// the camera comfortably inside the 1320-unit skyline ring / 2400-unit sky
+// sphere and above the sea (-155), but give free flight enough room to follow
+// the look direction.
+const FREE_FLIGHT_RADIUS = 1100;
+const FREE_FLIGHT_Y_MIN = -120;
+const FREE_FLIGHT_Y_MAX = 900;
+
 function isFinaleBeatGroupCue(c) {
   return !!(c.countdownDigit || c.launch4Beams2027 || c.punchOnly2027 || c.finaleShaku);
 }
@@ -1177,11 +1187,11 @@ export class FPVDroneDirector {
       const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this._q).normalize();
 
       this.curPos.addScaledVector(forward, this.freeSpeed * dt);
-      this.curPos.y = THREE.MathUtils.clamp(this.curPos.y, -55, 220);
+      this.curPos.y = THREE.MathUtils.clamp(this.curPos.y, FREE_FLIGHT_Y_MIN, FREE_FLIGHT_Y_MAX);
       const horizR = Math.hypot(this.curPos.x, this.curPos.z);
-      if (horizR > 540) {
-        this.curPos.x *= 540 / horizR;
-        this.curPos.z *= 540 / horizR;
+      if (horizR > FREE_FLIGHT_RADIUS) {
+        this.curPos.x *= FREE_FLIGHT_RADIUS / horizR;
+        this.curPos.z *= FREE_FLIGHT_RADIUS / horizR;
       }
 
       const desiredFov = turbo ? 90 : 78;
