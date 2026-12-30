@@ -473,6 +473,9 @@ export class FPVDroneDirector {
     this.explosionShake = Math.min(0.34, this.explosionShake + strength);
   }
 
+  // Manual single shells (mouse click / Space) call this without a forced type
+  // or palette, so every shot randomly picks a style from RANDOM_TYPES and a
+  // colour scheme from RANDOM_PALS. Only gesture rapid-fire forces its types.
   fireAhead(ndcX = 0, ndcY = 0, instant = false, forcedType = null, forcedPal = null) {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);

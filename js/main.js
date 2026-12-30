@@ -16,7 +16,7 @@ import { pickBeatForCue } from './beatSync.js';
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230h · mode window restored (click or Shift); Space and manual slow-mo removed');
+console.info('[2027 HiHi] build 20261230i · Space fires a random single shell like a click; mouse dblclick reset removed');
 
 class FPVFireworksApp {
   constructor() {
@@ -437,6 +437,14 @@ class FPVFireworksApp {
     }, 2800);
   }
 
+  // Single manual shell shared by mouse clicks and the Space key. No forced
+  // type or palette: fireAhead picks a random style and palette for each shot.
+  _fireManualShell(nx = 0, ny = 0) {
+    if (this.photoFireworks.isBlocking) return false;
+    this.director.fireAhead(nx, ny, false);
+    return true;
+  }
+
   _initInputs() {
     const dom = this.renderer.domElement;
     let dragging = false;
@@ -566,7 +574,7 @@ class FPVFireworksApp {
           nx = (e.clientX / window.innerWidth) * 2 - 1;
           ny = -((e.clientY / window.innerHeight) * 2 - 1);
         }
-        this.director.fireAhead(nx, ny, false);
+        this._fireManualShell(nx, ny);
       }
     };
 
@@ -574,16 +582,13 @@ class FPVFireworksApp {
     window.addEventListener('pointercancel', (e) => finishDrag(e, false));
     window.addEventListener('blur', () => finishDrag(null, false));
 
-    dom.addEventListener('dblclick', () => {
-      if (this.photoFireworks.isBlocking) return;
-      this.director.resetLookAround();
-    });
-
     window.addEventListener('keydown', (e) => {
-      // Space is no longer bound to any control. Swallow its default action so
-      // it cannot scroll the page or re-activate a HUD button that has focus.
       if (e.code === 'Space') {
+        // Space fires one random-style shell, like a single mouse click. Ignore
+        // key repeat so holding it still fires only once, and swallow the
+        // default so it cannot scroll or re-activate a focused HUD button.
         e.preventDefault();
+        if (!e.repeat) this._fireManualShell(0, 0);
       } else if (e.key === 'Shift' && !e.repeat) {
         this._toggleTimeline();
       } else if (['w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)) {
