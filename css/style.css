@@ -76,9 +76,9 @@ body.perf-tier-3 #gesture-guide {
   height: 100%;
   cursor: default;
 }
-/* Manual triggers (salvo + 跨越2027, the latter also bound to H) step aside while
-   the photo fireworks own the sky. Timeline tabs (巡航 / 逍遥) stay available;
-   switching the timeline from the top-right tabs still clears the photo sequence. */
+/* Manual triggers (salvo + 跨越2027, the latter also bound to G) step aside while
+   the photo fireworks own the sky. Shift timeline switching stays available and
+   still clears the photo sequence. */
 body.photo-fireworks-mode #btn-salvo,
 body.photo-fireworks-mode #btn-crossing2027 {
   opacity: 0.28;
@@ -285,34 +285,24 @@ body.gesture-active #gesture-guide {
   color: #ffe8ba;
 }
 
-/* Shortcut keycap kept inside the same pill as the control label. */
+/* Shortcut letters are plain bold letters inside the same pill as the label:
+   no box, border, background or shadow. */
 .pill-btn .key-hint {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 12px;
-  min-width: 15px;
-  margin-left: 4px;
-  padding: 0 3px;
-  border: 1px solid rgba(255, 224, 163, 0.34);
-  border-radius: 4px;
-  background: rgba(255, 224, 163, 0.10);
-  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.28);
-  color: rgba(255, 236, 200, 0.86);
+  display: inline;
+  margin-left: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
   font-family: var(--mono);
-  font-size: 9px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 800;
   line-height: 1;
   letter-spacing: 0;
-  vertical-align: middle;
+  vertical-align: baseline;
   pointer-events: none;
-}
-
-.pill-btn:hover .key-hint,
-.pill-btn.active .key-hint {
-  border-color: rgba(255, 224, 163, 0.68);
-  background: rgba(255, 214, 138, 0.18);
-  color: #fff3d6;
 }
 
 #status-toast {
@@ -452,12 +442,8 @@ body.gesture-active #gesture-guide {
     padding: 5px 8px;
   }
   .pill-btn .key-hint {
-    height: 12px;
-    min-width: 13px;
-    margin-left: 2px;
-    padding: 0 2px;
-    border-radius: 3px;
-    font-size: 8.5px;
+    margin-left: 3px;
+    font-size: 11.5px;
   }
   #gesture-guide {
     top: max(84px, calc(env(safe-area-inset-top) + 76px));

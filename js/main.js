@@ -16,7 +16,7 @@ import { pickBeatForCue } from './beatSync.js';
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230e · Shift toggles cruise/xiaoyao; timeline tab and V removed');
+console.info('[2027 HiHi] build 20261230f · G triggers Crossing 2027; H toggles gestures; Shift switches timelines');
 
 class FPVFireworksApp {
   constructor() {
@@ -269,7 +269,7 @@ class FPVFireworksApp {
       this._showStatus('跨海齐射');
     });
 
-    // Bottom-right manual 跨越2027 trigger (also bound to H). It is the way to
+    // Bottom-right manual 跨越2027 trigger (also bound to G). It is the way to
     // replay the module after the single automatic first-lap embedding. Like
     // 齐射 it yields while the photo fireworks own the sky. The module only
     // plays inside 巡航, so the trigger switches to 巡航 when needed and replays
@@ -348,7 +348,7 @@ class FPVFireworksApp {
   // sky and jump to the camera lead-in before module local 0 (numeral 5 lift-off).
   _playCrossing2027() {
     if (this.photoFireworks.isBlocking) return;
-    // H can be pressed while a look drag is still held; end it before jumping.
+    // G can be pressed while a look drag is still held; end it before jumping.
     if (this._cancelLookDrag) this._cancelLookDrag();
     if (this.director.mode !== 'cruise') {
       this.director.setMode('cruise');
@@ -569,10 +569,10 @@ class FPVFireworksApp {
         this._toggleTimeline();
       } else if (['w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)) {
         this.director.setKey(e.key, true);
-      } else if (e.key === 'g' || e.key === 'G') {
-        this.el.btnGesture.click();
-      } else if ((e.key === 'h' || e.key === 'H') && !e.repeat) {
+      } else if ((e.key === 'g' || e.key === 'G') && !e.repeat) {
         this.el.btnCrossing2027.click();
+      } else if ((e.key === 'h' || e.key === 'H') && !e.repeat) {
+        this.el.btnGesture.click();
       } else if (e.key === 'f' || e.key === 'F') {
         this.el.btnSalvo.click();
       }
