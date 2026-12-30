@@ -437,6 +437,14 @@ export class FPVDroneDirector {
     this.targetSteerY = THREE.MathUtils.clamp(ny, -1, 1);
   }
 
+  // 逍遥 Pointer Lock mouse look: relative mouse movement changes the flight
+  // heading directly (right / up on screen turns / pitches right / up). The
+  // heading holds when the mouse stops because this leaves no residual steer.
+  addFreeLookDelta(dx, dy) {
+    this.freeYaw -= dx * 0.0024;
+    this.freePitch = THREE.MathUtils.clamp(this.freePitch - dy * 0.002, -0.78, 0.78);
+  }
+
   addLookAroundDelta(dx, dy) {
     this.targetLookYawOffset = THREE.MathUtils.clamp(this.targetLookYawOffset - dx * 2.6, -2.85, 2.85);
     this.targetLookPitchOffset = THREE.MathUtils.clamp(this.targetLookPitchOffset - dy * 1.4, -0.75, 0.85);

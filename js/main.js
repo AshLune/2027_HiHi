@@ -30,7 +30,7 @@ const roundBeatSec = (v) => Math.round(v * 1000) / 1000;
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230k · 逍遥 auto beat fireworks (random styles, every 2 beats); centre reticle retained');
+console.info('[2027 HiHi] build 20261230l · 逍遥 captures the mouse for relative steering (Esc releases); beat fireworks kept');
 
 class FPVFireworksApp {
   constructor() {
@@ -55,6 +55,8 @@ class FPVFireworksApp {
     this._photoBurstHistory = [];
     this._xyBeatLastAudio = null;
     this._xyBeatHistory = [];
+    this._manualShotHistory = [];
+    this._xyLockHintShown = false;
     this._musicStartAligned = false;
     this._lookPointerFine =
       typeof window.matchMedia === 'function'
@@ -342,7 +344,12 @@ class FPVFireworksApp {
   }
 
   _setTimeline(next) {
-    if (this.director.mode === next) return;
+    if (this.director.mode === next) {
+      // Clicking the already-selected 逍遥 entry is a natural way to recapture
+      // the mouse after Esc (the click is a valid user gesture).
+      if (next === 'xiaoyao') this._requestFreeMouseLock();
+      return;
+    }
     // Shift can be pressed while a look drag is still held; end it and give the
     // pointer capture back before the mode (and camera rig) changes.
     if (this._cancelLookDrag) this._cancelLookDrag();
@@ -351,6 +358,7 @@ class FPVFireworksApp {
     this._photoBurstHistory.length = 0;
     this.pyro.clear();
     this._xyBeatLastAudio = null;
+    this._manualShotHistory.length = 0;
 
     if (next === 'xiaoyao') {
       // Free-flight timeline: stop the 65s show clock and clear scheduled show
@@ -367,6 +375,8 @@ class FPVFireworksApp {
       this.director.seedOpeningVolley();
     }
 
+    if (next === 'xiaoyao') this._requestFreeMouseLock();
+    else this._exitFreeMouseLock();
     this._syncTimelineUI();
   }
 
@@ -380,6 +390,7 @@ class FPVFireworksApp {
     if (this.director.mode !== 'cruise') {
       this.director.setMode('cruise');
     }
+    this._exitFreeMouseLock();
     this.director.armCrossing2027();
     this.photoFireworks.reset();
     this._photoBurstHistory.length = 0;
@@ -387,6 +398,7 @@ class FPVFireworksApp {
     this.director.jumpTo(CROSSING_2027_LEAD_IN);
     this._forceReflect = true;
     this._xyBeatLastAudio = null;
+    this._manualShotHistory.length = 0;
     this._syncTimelineUI();
   }
 
@@ -398,6 +410,32 @@ class FPVFireworksApp {
     };
     setActive(this.el.timelineCruise, mode === 'cruise');
     setActive(this.el.timelineXiaoyao, mode === 'xiaoyao');
+  }
+
+  // 逍遥 captures the mouse while active: the OS cursor is replaced by the
+  // centre reticle and relative movement steers the flight. Browsers require a
+  // user gesture, so this runs from _setTimeline (mode-window click or Shift
+  // keydown). A mode-window click is always a valid gesture; Chrome may refuse
+  // the keyboard-initiated request on a fresh page, in which case
+  // pointerlockerror shows a "click the stage" hint and the next click captures.
+  // Esc releases the capture; clicking the stage requests it again.
+  _requestFreeMouseLock() {
+    if (this.director.mode !== 'xiaoyao' || !this._lookPointerFine) return;
+    const dom = this.renderer.domElement;
+    if (!dom || document.pointerLockElement === dom) return;
+    if (typeof dom.requestPointerLock !== 'function') return;
+    try {
+      const pending = dom.requestPointerLock();
+      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+    } catch {}
+  }
+
+  _exitFreeMouseLock() {
+    const dom = this.renderer.domElement;
+    if (!dom || document.pointerLockElement !== dom) return;
+    try {
+      document.exitPointerLock();
+    } catch {}
   }
 
   async _startMusicOnEntry() {
@@ -461,9 +499,23 @@ class FPVFireworksApp {
   // One random single shell shared by mouse clicks, the Space key and the
   // automatic 逍遥 beat loop. No forced type or palette: fireAhead picks both
   // randomly for every shot and returns what it launched.
-  _fireSingleShell(nx = 0, ny = 0) {
+  _fireSingleShell(nx = 0, ny = 0, source = 'manual') {
     if (this.photoFireworks.isBlocking) return null;
-    return this.director.fireAhead(nx, ny, false);
+    const shot = this.director.fireAhead(nx, ny, false);
+    if (source === 'manual' && shot) {
+      // Test-visible record of manual shots (mouse click / Space); the auto
+      // beat loop passes 'beat' and has its own history.
+      const audioNow = this.music.getCurrentTime();
+      this._manualShotHistory.push({
+        audioTime: audioNow === null ? null : roundBeatSec(audioNow),
+        nx: roundBeatSec(nx),
+        ny: roundBeatSec(ny),
+        type: shot.type,
+        palette: shot.palette,
+      });
+      if (this._manualShotHistory.length > 24) this._manualShotHistory.shift();
+    }
+    return shot;
   }
 
   // 逍遥 auto-fire: every second beat of the BGM launches one random-style shell
@@ -506,7 +558,7 @@ class FPVFireworksApp {
   _fireXiaoyaoBeatShell(launchAt) {
     const nx = (Math.random() * 2 - 1) * 0.64;
     const ny = 0.02 + Math.random() * 0.54;
-    const shot = this._fireSingleShell(nx, ny);
+    const shot = this._fireSingleShell(nx, ny, 'beat');
     if (!shot) return;
     const audioAtFire = this.music.getCurrentTime();
     const beatAt = (((launchAt + XIAOYAO_BEAT_LAUNCH_LEAD) % BGM_DURATION) + BGM_DURATION) % BGM_DURATION;
@@ -535,11 +587,13 @@ class FPVFireworksApp {
     let hoverY = 0;
 
     const isCruise = () => this.director.mode === 'cruise';
+    const isXiaoyaoLocked = () => this.director.mode === 'xiaoyao' && document.pointerLockElement === dom;
+    let wasPointerLocked = false;
 
-    // The mouse is never locked. Pointer capture (not Pointer Lock) lets a
-    // held look drag keep receiving relative movement even if the cursor
-    // leaves the canvas; it is released the moment the button is released. The
-    // real cursor is therefore always free to reach the timeline and controls.
+    // Pointer capture (not Pointer Lock) lets a held cruise look-drag keep
+    // receiving relative movement even if the cursor leaves the canvas; it is
+    // released on button release so the cursor stays free for the HUD. 逍遥 also
+    // captures the mouse while active (see _requestFreeMouseLock).
     const releasePointer = () => {
       if (activePointerId === null) return;
       const id = activePointerId;
@@ -569,12 +623,42 @@ class FPVFireworksApp {
     };
     this._cancelLookDrag = cancelLookDrag;
 
+    document.addEventListener('pointerlockchange', () => {
+      const locked = document.pointerLockElement === dom;
+      if (locked) {
+        document.body.classList.remove('look-ui-hover');
+        if (!this._xyLockHintShown) {
+          this._xyLockHintShown = true;
+          this._showStatus('鼠标已捕获 · 移动鼠标控制方向 · 按 Esc 释放');
+        }
+      } else if (wasPointerLocked && this.director.mode === 'xiaoyao') {
+        this._showStatus('鼠标已释放 · 点击画面重新捕获');
+      }
+      wasPointerLocked = locked;
+    });
+    document.addEventListener('pointerlockerror', () => {
+      // Chrome can refuse the keyboard-initiated request (observed on a fresh
+      // page before any mouse interaction with the tab), while the mode has
+      // already switched. One click on the 3D stage captures the mouse; that
+      // click is consumed by the capture and is not fired as a shell.
+      if (this.director.mode === 'xiaoyao') this._showStatus('点击画面捕获鼠标 · 移动鼠标控制方向');
+    });
+
     window.addEventListener('pointermove', (e) => {
       hoverX = e.clientX;
       hoverY = e.clientY;
       if (this.photoFireworks.isBlocking) {
         cancelLookDrag();
         document.body.classList.toggle('look-ui-hover', e.target !== dom);
+        return;
+      }
+      if (isXiaoyaoLocked()) {
+        // 逍遥 relative mouse look: movement changes the flight heading directly
+        // and the heading holds when the mouse stops. The reticle stays centred.
+        document.body.classList.remove('look-ui-hover');
+        if (!(this.gestures.active && this.gestures.state.detected)) {
+          this.director.addFreeLookDelta(e.movementX || 0, e.movementY || 0);
+        }
         return;
       }
       if (dragging) {
@@ -595,9 +679,12 @@ class FPVFireworksApp {
       // control's own cursor appear so every button is clickable.
       document.body.classList.toggle('look-ui-hover', e.target !== dom);
       // 巡航: only a held-left-button drag may change the view. Moving the
-      // mouse on its own deliberately does nothing. 逍遥 uses the pointer
-      // position to steer the flight while the reticle stays centred.
+      // mouse on its own deliberately does nothing. 逍遥 with a fine mouse
+      // steers only while its Pointer Lock capture is active (above); with the
+      // cursor released for the HUD, mouse motion does not steer. Coarse / touch
+      // pointers keep the legacy pointer-position steering below.
       if (isCruise()) return;
+      if (this._lookPointerFine && e.pointerType === 'mouse') return;
       if (this.gestures.active && this.gestures.state.detected) return;
       const nx = (e.clientX / window.innerWidth) * 2 - 1;
       const ny = -((e.clientY / window.innerHeight) * 2 - 1);
@@ -606,6 +693,17 @@ class FPVFireworksApp {
 
     dom.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || this.photoFireworks.isBlocking) return;
+      if (
+        this.director.mode === 'xiaoyao' &&
+        this._lookPointerFine &&
+        e.pointerType === 'mouse' &&
+        document.pointerLockElement !== dom &&
+        typeof dom.requestPointerLock === 'function'
+      ) {
+        // The cursor was released with Esc; this click only recaptures it.
+        this._requestFreeMouseLock();
+        return;
+      }
       pointerType = e.pointerType || '';
       dragging = true;
       lastX = e.clientX;
@@ -825,11 +923,13 @@ class FPVFireworksApp {
       xiaoyaoBeat: () => ({
         beatStride: XIAOYAO_BEAT_STRIDE,
         launchLeadSec: XIAOYAO_BEAT_LAUNCH_LEAD,
+        bgmDuration: BGM_DURATION,
         scheduledPerLoop: XIAOYAO_BEAT_LAUNCH_TIMES.length,
         launchTimes: XIAOYAO_BEAT_LAUNCH_TIMES.slice(),
         lastAudio: this._xyBeatLastAudio === null ? null : roundBeatSec(this._xyBeatLastAudio),
         history: this._xyBeatHistory.map((e) => ({ ...e })),
       }),
+      manualShots: () => this._manualShotHistory.map((e) => ({ ...e })),
       flythroughBooms: () => this._flythroughBoomHistory.map((e) => ({
         audioTime: e.audioTime === null ? null : Math.round(e.audioTime * 1000) / 1000,
         loopTime: Math.round(e.loopTime * 1000) / 1000,
@@ -860,6 +960,9 @@ class FPVFireworksApp {
         qy: Math.round(this.camera.quaternion.y * 10000) / 10000,
         qz: Math.round(this.camera.quaternion.z * 10000) / 10000,
         qw: Math.round(this.camera.quaternion.w * 10000) / 10000,
+        yaw: Math.round(this.director.freeYaw * 10000) / 10000,
+        pitch: Math.round(this.director.freePitch * 10000) / 10000,
+        roll: Math.round(this.director.curRoll * 10000) / 10000,
       }),
       stats: () => ({
         gpu: this._gpuName,
@@ -1042,12 +1145,15 @@ class FPVFireworksApp {
     // until the final image dissolves. Shift timeline switching stays usable.
     const photoBlocking = this.photoFireworks.isBlocking;
     document.body.classList.toggle('photo-fireworks-mode', photoBlocking);
-    // On a mouse-equipped device the centred reticle is the pointer over the
-    // 3D stage in both timelines: cruise (drag to look) and 逍遥 (moving the
-    // mouse steers the flight). The mouse itself is never locked; moving onto
-    // HUD controls reveals the normal cursor and hides the reticle.
+    // Centre reticle in cruise: fine pointers hide the OS cursor over the stage
+    // and drag to look; nothing is locked and moving onto HUD controls reveals
+    // the normal cursor. In 逍遥 the reticle is shown while its Pointer Lock
+    // capture is active (Esc releases the cursor for HUD clicks).
     const lookCruise = this.director.mode === 'cruise' && this._lookPointerFine;
-    const lookXiaoyao = this.director.mode === 'xiaoyao' && this._lookPointerFine;
+    const lookXiaoyao =
+      this.director.mode === 'xiaoyao' &&
+      this._lookPointerFine &&
+      document.pointerLockElement === this.renderer.domElement;
     document.body.classList.toggle('look-cruise', lookCruise);
     document.body.classList.toggle('look-xiaoyao', lookXiaoyao);
     // Do not draw a reticle over the photo sequence or while the finale/countdown
