@@ -13,19 +13,18 @@ function mulberry32(seed) {
   };
 }
 
-// Cinema-Grade Midnight Harbor World (Desktop & Mobile Adaptive!):
+// Cinema-Grade Midnight Harbor World (Desktop):
 // 1) Deep romantic night cosmos + Milky Way + warm dynamic firelight sky-wash when fireworks detonate!
-// 2) 4,800 (mobile 2,600) jewel stars with smooth atmospheric horizon extinction
+// 2) 4,400 jewel stars with smooth atmospheric horizon extinction
 // 3) 260 delicate drifting midnight golden air-dust motes around the drone (nostalgic New Year's Eve air warmth!)
 // 4) 360° Google Flow oblique coastal skyline & suspension bridge (renderOrder = -10, NEVER occludes fireworks!)
-// 5) Cinema-Grade Adaptive Victoria-Harbour Water (`640×360` dGPU / `480×270` iGPU / `320×180` mobile):
+// 5) Cinema-Grade Adaptive Victoria-Harbour Water (`640×360` dGPU / `480×270` iGPU):
 //    seamless periodic multi-octave normal map + physical Schlick Fresnel + sharp shimmering vertical columns
 //    + directional `uFlashPos` GGX glitter path + low-horizon mist grounding (skips stars/dust/smoke in reflection!).
 export class NightSkyHorizon {
-  constructor(scene, isMobile = false, renderer = null, highGpu = false) {
+  constructor(scene, renderer = null, highGpu = false) {
     this.scene = scene;
-    this.isMobile = !!isMobile;
-    this.highGpu = !this.isMobile && !!highGpu;
+    this.highGpu = !!highGpu;
     this.group = new THREE.Group();
     scene.add(this.group);
 
@@ -34,8 +33,8 @@ export class NightSkyHorizon {
     this._refUp = new THREE.Vector3();
     this._refTarget = new THREE.Vector3();
 
-    const rtW = this.isMobile ? 320 : this.highGpu ? 640 : 480;
-    const rtH = this.isMobile ? 180 : this.highGpu ? 360 : 270;
+    const rtW = this.highGpu ? 640 : 480;
+    const rtH = this.highGpu ? 360 : 270;
     this.reflectionRT = new THREE.WebGLRenderTarget(rtW, rtH, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
@@ -50,7 +49,7 @@ export class NightSkyHorizon {
 
     this.uniforms = {
       uTime: { value: 0 },
-      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.25 : 1.5) },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.5) },
       uFlashPos: { value: new THREE.Vector3(0, 50, 0) },
       uFlashColor: { value: new THREE.Color(0xffd28a) },
       uFlashIntensity: { value: 0 },
@@ -74,7 +73,7 @@ export class NightSkyHorizon {
 
   _buildCosmosDome(renderer = null) {
     // Bake the static 64-hash/pixel 3D Milky Way fbm sky ONCE into a crisp equirectangular RT (gamma-2 packed -> zero banding).
-    // Turns ~260M hash calls/frame at 2560×1600 into 1 single texture2D lookup (~30× faster on Intel Iris Xe & phones, 100% identical look!).
+    // Turns ~260M hash calls/frame at 2560×1600 into 1 single texture2D lookup (~30× faster on Intel Iris Xe, 100% identical look!).
     const baseSkyGLSL = /* glsl */ `
         float hash(vec3 p) {
           p = fract(p * 0.3183099 + 0.1);
@@ -122,8 +121,8 @@ export class NightSkyHorizon {
 
     let cosmosTex = null;
     if (renderer) {
-      const bw = this.isMobile ? 512 : 1024;
-      const bh = this.isMobile ? 256 : 512;
+      const bw = 1024;
+      const bh = 512;
       this.cosmosRT = new THREE.WebGLRenderTarget(bw, bh, {
         minFilter: THREE.LinearFilter,
         magFilter: THREE.LinearFilter,
@@ -245,7 +244,7 @@ export class NightSkyHorizon {
   }
 
   _buildJewelStarfield() {
-    const count = this.isMobile ? 2400 : 4400;
+    const count = 4400;
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
     const sz = new Float32Array(count);
@@ -358,7 +357,7 @@ export class NightSkyHorizon {
   // Delicate floating golden midnight air-dust motes wrapping seamlessly around the camera!
   // Zero GPU overhead (240 tiny points, purely GPU-animated) -> instant nostalgic cinema air warmth!
   _buildAmbientAirDust() {
-    const count = this.isMobile ? 140 : 260;
+    const count = 260;
     const pos = new Float32Array(count * 3);
     const seed = new Float32Array(count);
     const rand = mulberry32(2027999);
@@ -438,7 +437,7 @@ export class NightSkyHorizon {
     panoTex.wrapS = THREE.MirroredRepeatWrapping;
     panoTex.wrapT = THREE.ClampToEdgeWrapping;
     panoTex.repeat.set(3, 1);
-    panoTex.anisotropy = this.isMobile ? 4 : 8;
+    panoTex.anisotropy = 8;
 
     const geo = new THREE.CylinderGeometry(1320, 1320, 1280, 72, 1, true);
     const mat = new THREE.ShaderMaterial({
@@ -568,7 +567,7 @@ export class NightSkyHorizon {
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.generateMipmaps = true;
-    tex.anisotropy = this.isMobile ? 2 : 4;
+    tex.anisotropy = 4;
     return tex;
   }
 
@@ -794,9 +793,9 @@ export class NightSkyHorizon {
   }
 
   // Adaptive Planar Mirror Reflection pass:
-  // Skips stars, floating air dust, and smoke sprites during reflection capture -> massive mobile + desktop GPU boost!
+    // Skips stars, floating air dust, and smoke sprites during reflection capture -> large desktop GPU boost!
   renderReflection(renderer, mainCamera, force = false, skipObjects = null, interval = null) {
-    const step = interval || (this.isMobile ? 3 : 2);
+    const step = interval || 2;
     this._reflectFrame++;
     if (!force && (this._reflectFrame - 1) % step !== 0) return;
 
@@ -849,12 +848,12 @@ export class NightSkyHorizon {
 
   onResize(dprOverride = null) {
     const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-    const maxW = this.isMobile ? 320 : this.highGpu ? 640 : 480;
-    const w = Math.min(maxW, Math.max(220, Math.round(window.innerWidth * (this.isMobile ? 0.30 : this.highGpu ? 0.44 : 0.36))));
+    const maxW = this.highGpu ? 640 : 480;
+    const w = Math.min(maxW, Math.max(220, Math.round(window.innerWidth * (this.highGpu ? 0.44 : 0.36))));
     const h = Math.max(124, Math.round(w / aspect));
     this.reflectionRT.setSize(w, h);
     this.reflectionTexel.set(1 / w, 1 / h);
-    this.uniforms.uPixelRatio.value = dprOverride !== null ? dprOverride : Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.25 : 1.5);
+    this.uniforms.uPixelRatio.value = dprOverride !== null ? dprOverride : Math.min(window.devicePixelRatio || 1, 1.5);
   }
 
   spawnMeteor() {

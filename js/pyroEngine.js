@@ -56,16 +56,9 @@ export const PYRO_PALETTES = {
 // `2027` and the 5→1 countdown share one ice-platinum spark palette so the
 // countdown reads as the opening phrase of the same pyrotechnic family.
 const DIGIT_GLYPH_COLORS = {
-  wide: {
-    core: new THREE.Color(0xf4faff),
-    edge: new THREE.Color(0x8fd4ff),
-    dying: new THREE.Color(0x2d62ba),
-  },
-  narrow: {
-    core: new THREE.Color(0xe6f3ff),
-    edge: new THREE.Color(0x7ac2ff),
-    dying: new THREE.Color(0x2d62ba),
-  },
+  core: new THREE.Color(0xf4faff),
+  edge: new THREE.Color(0x8fd4ff),
+  dying: new THREE.Color(0x2d62ba),
 };
 
 // BOLD HEAVY SANS-SERIF (加粗黑体) PYROTECHNIC CLUSTER SAMPLER FOR `2027`
@@ -142,7 +135,7 @@ function packColorSqrt(arr, idx, c) {
 }
 
 export class PhotorealPyroEngine {
-  constructor(scene, onBoomAudio, onCityFlash, onLaunchAudio, isMobile = false, onExplosion = null) {
+  constructor(scene, onBoomAudio, onCityFlash, onLaunchAudio, onExplosion = null) {
     this.scene = scene;
     this.onBoomAudio = onBoomAudio || (() => {});
     // Dedicated detonation-instant hook for the camera's one-shot explosion
@@ -151,16 +144,15 @@ export class PhotorealPyroEngine {
     this.onExplosion = typeof onExplosion === 'function' ? onExplosion : () => {};
     this.onCityFlash = onCityFlash || (() => {});
     this.onLaunchAudio = onLaunchAudio || (() => {});
-    this.isMobile = !!isMobile;
 
-    // Desktop & Mobile adaptive capacity (paired with O(1) active compaction + setDrawRange for 3-4x FPS!)
+    // Desktop capacity (paired with O(1) active compaction + setDrawRange for 3-4x FPS!)
     // Headroom protects crisp foreground `2027` digits from overwrite during the massive edge-to-edge Shaku-dama!
-    this.maxRays = this.isMobile ? 3200 : 6000;
-    this.maxSparks = this.isMobile ? 48000 : 96000;
-    this.maxSmoke = this.isMobile ? 64 : 120;
-    this.maxFlashes = this.isMobile ? 28 : 44;
-    this.densityScale = this.isMobile ? 0.56 : 1.0;
-    this.sizeBoost = this.isMobile ? 1.18 : 1.0;
+    this.maxRays = 6000;
+    this.maxSparks = 96000;
+    this.maxSmoke = 120;
+    this.maxFlashes = 44;
+    this.densityScale = 1.0;
+    this.sizeBoost = 1.0;
 
     this.smokeTextures = [createSmokeTexture(1), createSmokeTexture(2), createSmokeTexture(3)];
     this.starburstTex = createStarburstTexture();
@@ -407,7 +399,7 @@ export class PhotorealPyroEngine {
       blending: THREE.AdditiveBlending,
       uniforms: {
         uTime: { value: 0 },
-        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.25 : 1.5) },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.5) },
         uBokehBoost: { value: 0 },
         uGlowMul: { value: 1.0 },
       },
@@ -648,7 +640,7 @@ export class PhotorealPyroEngine {
     r.grav = grav;
     r.swirl = swirl;
     if (center) { r.cx = center.x; r.cy = center.y; r.cz = center.z; }
-    r.width = width * (this.isMobile ? 1.15 : 1.0);
+      r.width = width;
     r.sparkRate = sparkRate * this.densityScale;
     r.sampleInterval = sampleInt;
     r.sampleAcc = 0;
@@ -663,7 +655,7 @@ export class PhotorealPyroEngine {
 
   // RESTORED VOLUMETRIC LIT PYROTECHNIC SMOKE PLUMES (warmly illuminated by own burst & nearby explosions!)
   _spawnSmokeCloud(center, litColor, scale = 1.0, puffs = 6) {
-    const nPuffs = Math.max(1, Math.round(puffs * (this.isMobile ? 0.65 : 1.0)));
+      const nPuffs = Math.max(1, Math.round(puffs));
     for (let k = 0; k < nPuffs; k++) {
       const s = this.smokePool[this.smokeCursor];
       this.smokeCursor = (this.smokeCursor + 1) % this.maxSmoke;
@@ -731,7 +723,7 @@ export class PhotorealPyroEngine {
     tr.maxLife = (opts.flightTime || 0.74) + 0.35;
     tr.vx = 0; tr.vy = 0; tr.vz = 0;
     tr.drag = 1; tr.grav = 0; tr.swirl = 0;
-    tr.width = (opts.isBeam2027 ? 0.62 : opts.isDistant ? 0.44 : 0.36) * (this.isMobile ? 1.15 : 1.0);
+      tr.width = opts.isBeam2027 ? 0.62 : opts.isDistant ? 0.44 : 0.36;
     tr.sparkRate = 0;
     tr.sampleInterval = 0.017;
     tr.sampleAcc = 0;
@@ -829,15 +821,13 @@ export class PhotorealPyroEngine {
     const strokeNodes = this.digitStrokes[digitIndex];
     if (!strokeNodes) return;
 
-    const isNarrow = (typeof window !== 'undefined' ? window.innerWidth : 1280) <= 760;
-    const colors = DIGIT_GLYPH_COLORS[isNarrow ? 'narrow' : 'wide'];
     // One light camera jolt for the whole 2027 formation (not once per stroke).
     if (digitIndex === 0) this.onExplosion(digitCenter, 1.95, '2027');
     if (digitIndex === 0 || digitIndex === 2) {
       this.onBoomAudio(digitCenter, 1.95, 'kamuroWillow');
-      this._registerAmbientFlash(digitCenter, colors.edge, isNarrow ? 0.48 : 0.65);
+      this._registerAmbientFlash(digitCenter, DIGIT_GLYPH_COLORS.edge, 0.65);
     }
-    this._detonateIceDigit(strokeNodes, digitCenter, facingQuat, scale, 'finale', isNarrow, colors);
+    this._detonateIceDigit(strokeNodes, digitCenter, facingQuat, scale, 'finale');
   }
 
   // Countdown wrapper. One rocket climbs to the center, then the shared helper
@@ -847,12 +837,10 @@ export class PhotorealPyroEngine {
     const strokeNodes = this.countdownStrokes[digit];
     if (!strokeNodes) return;
 
-    const isNarrow = (typeof window !== 'undefined' ? window.innerWidth : 1280) <= 760;
-    const colors = DIGIT_GLYPH_COLORS[isNarrow ? 'narrow' : 'wide'];
     this.onExplosion(center, 1.58, 'countdown');
     this.onBoomAudio(center, 1.58, 'kamuroWillow');
-    this._registerAmbientFlash(center, colors.edge, 0.38);
-    this._detonateIceDigit(strokeNodes, center, facingQuat, scale, 'countdown', isNarrow, colors);
+    this._registerAmbientFlash(center, DIGIT_GLYPH_COLORS.edge, 0.38);
+    this._detonateIceDigit(strokeNodes, center, facingQuat, scale, 'countdown');
   }
 
   // PHOTO FIREWORK BURST CROWN — the flamework half of the photo shells.
@@ -1061,20 +1049,18 @@ export class PhotorealPyroEngine {
   // The finale holds its razor-sharp shape across the long Shaku-dama climax;
   // countdown uses the exact same ignition/palette/ray language with a shorter
   // lifetime so each numeral releases as the next second arrives.
-  _detonateIceDigit(strokeNodes, digitCenter, facingQuat, scale, cadence, isNarrow, colors) {
+  _detonateIceDigit(strokeNodes, digitCenter, facingQuat, scale, cadence) {
     const isCountdown = cadence === 'countdown';
-    const { core: cCoreIce, edge: cEdgeIce, dying: cDyingIce } = colors;
+    const { core: cCoreIce, edge: cEdgeIce, dying: cDyingIce } = DIGIT_GLYPH_COLORS;
 
-    this._spawnCoreFlash(digitCenter, cCoreIce, (isNarrow ? 0.18 : 0.26) * scale);
+    this._spawnCoreFlash(digitCenter, cCoreIce, 0.26 * scale);
 
     const q = facingQuat || new THREE.Quaternion();
     const nodeWorld = new THREE.Vector3();
     const sparkWorld = new THREE.Vector3();
     const dir = new THREE.Vector3();
 
-    const targetSparks = isCountdown
-      ? (isNarrow ? 4400 : Math.round(6800 * (this.isMobile ? 0.68 : 1.0)))
-      : (isNarrow ? 1900 : Math.round(2900 * (this.isMobile ? 0.80 : 1.0)));
+    const targetSparks = isCountdown ? 6800 : 2900;
     const perNode = isCountdown
       ? Math.max(8, Math.min(36, Math.round(targetSparks / Math.max(1, strokeNodes.length))))
       : Math.max(12, Math.min(34, Math.round(targetSparks / Math.max(1, strokeNodes.length))));
@@ -1107,9 +1093,7 @@ export class PhotorealPyroEngine {
         const maxLife = isCountdown ? 1.08 + Math.random() * 0.10 : 6.6 + Math.random() * 2.2;
 
         const isCore = !nd.isEdge || k % 2 === 0;
-        const sz = isNarrow
-          ? (isCore ? 2.15 + Math.random() * 0.45 : 1.58 + Math.random() * 0.36)
-          : (isCore ? 3.15 + Math.random() * 0.65 : 2.35 + Math.random() * 0.55);
+        const sz = isCore ? 3.15 + Math.random() * 0.65 : 2.35 + Math.random() * 0.55;
         this._spawnSpark(
           initPos.x, initPos.y, initPos.z,
           vel.x, vel.y, vel.z,
@@ -1184,19 +1168,18 @@ export class PhotorealPyroEngine {
     const goldenRatio = (1 + Math.sqrt(5)) / 2;
 
     if (type === 'shakuDama') {
-      // Viewport-adaptive Japanese 「四尺玉 / 满天流金二次点亮」:
-      // Computes REAL screen half-width/height so ALL 96 (mobile 56) clusters & golden rain gather lushly
-      // INSIDE BOTH portrait phones & widescreen desktops while carving a velvet clear window behind `2027`!
+      // Desktop Japanese 「四尺玉 / 满天流金二次点亮」:
+      // Computes REAL screen half-width/height so all 150 clusters & golden rain gather lushly
+      // inside the widescreen view while carving a velvet clear window behind `2027`!
       const cWarmGold = new THREE.Color(0xffbe42);
       const cDimAmber = new THREE.Color(0x6b1a04);
       const viewAspect = Math.max(0.42, (typeof window !== 'undefined' ? window.innerWidth / Math.max(1, window.innerHeight) : 1.778));
-      const isPortrait = viewAspect < 0.85;
-      const p1VelMul = isPortrait ? 0.72 : 0.96;
+      const p1VelMul = 0.96;
       const visHalfH = 228 * Math.tan(THREE.MathUtils.degToRad(38)); // ~178u at depth ~228
       const visHalfW = visHalfH * viewAspect;
-      // Full edge-to-edge explosive coverage across 100% of BOTH portrait phones & widescreen desktops!
-      const spanX = isPortrait ? Math.max(88, visHalfW * 1.12) : Math.min(295, visHalfW * 0.96);
-      const spanY = isPortrait ? visHalfH * 0.86 : Math.min(168, visHalfH * 0.88);
+      // Full edge-to-edge explosive coverage across the desktop viewport!
+      const spanX = Math.min(295, visHalfW * 0.96);
+      const spanY = Math.min(168, visHalfH * 0.88);
 
       const q = facingQuat || new THREE.Quaternion();
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(q).normalize();
@@ -1231,10 +1214,10 @@ export class PhotorealPyroEngine {
         );
       }
 
-      // Stage 2: EXPLOSIVE edge-to-edge 150 (mobile 90) molten-gold clusters — ZERO fake hole behind `2027`!
+      // Stage 2: EXPLOSIVE edge-to-edge 150 molten-gold clusters — ZERO fake hole behind `2027`!
       // Deep saturated amber-gold contrasts effortlessly against cool diamond ice-platinum `2027` in front!
-      const cols = this.isMobile ? 10 : 15;
-      const rows = this.isMobile ? 9 : 10;
+      const cols = 15;
+      const rows = 10;
       const stepX = 2 / (cols - 1);
       const stepY = 2 / (rows - 1);
       for (let rIdx = 0; rIdx < rows; rIdx++) {
@@ -1265,7 +1248,7 @@ export class PhotorealPyroEngine {
             outDir,
             delay: 1.44 + radial * 0.20 + Math.random() * 0.16,
             pal: PYRO_PALETTES.kamuroGold,
-            scale: (isPortrait ? 0.96 : 1.30) * (0.94 + Math.random() * 0.36),
+            scale: 1.30 * (0.94 + Math.random() * 0.36),
             densityWeight: 1.0,
             strobe: 1,
             isShakuSecondary: true,
@@ -1276,7 +1259,6 @@ export class PhotorealPyroEngine {
             skyCenter: center.clone(),
             spanX,
             spanY,
-            isPortrait,
           });
         }
       }
@@ -1593,7 +1575,7 @@ export class PhotorealPyroEngine {
 
   onResize(dprOverride = null) {
     this.ribbonMat.uniforms.uAspect.value = window.innerWidth / window.innerHeight;
-    this.sparkMat.uniforms.uPixelRatio.value = dprOverride !== null ? dprOverride : Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.25 : 1.5);
+    this.sparkMat.uniforms.uPixelRatio.value = dprOverride !== null ? dprOverride : Math.min(window.devicePixelRatio || 1, 1.5);
   }
 
   update(elapsed, particleDt, rocketDt = particleDt) {
@@ -1637,7 +1619,7 @@ export class PhotorealPyroEngine {
       }
 
       const pal = PYRO_PALETTES[rk.palette] || PYRO_PALETTES.kamuroGold;
-      const sparkCount = rk.isBeam2027 ? (this.isMobile ? 4 : 6) : rk.isDistant ? 2 : 3;
+      const sparkCount = rk.isBeam2027 ? 6 : rk.isDistant ? 2 : 3;
       for (let k = 0; k < sparkCount; k++) {
         const f = k / sparkCount;
         const jitter = rk.isBeam2027 ? 0.65 : 0.85;
@@ -1820,7 +1802,7 @@ export class PhotorealPyroEngine {
             cIceWeep, cBlueEmber, 2.8 + Math.random() * 1.4,
             0.28, 0.982, 8.5 + Math.random() * 4.0, 0.48, 0.020
           );
-          const dustN = this.isMobile ? 7 : 12;
+          const dustN = 12;
           for (let d = 0; d < dustN; d++) {
             const ang = Math.random() * Math.PI * 2;
             const spd = 8 + Math.random() * 18;
@@ -1856,7 +1838,7 @@ export class PhotorealPyroEngine {
           if (sb.isHeroFlash) {
             this._registerAmbientFlash(sb.pos, cRichAmber, 0.72);
             this.onBoomAudio(sb.pos, 2.2, 'shakuCrackle');
-            // ROARING EDGE-TO-EDGE LIQUID-GOLD RAIN WALL (26,000 desktop / 15,500 mobile sparks, ZERO fake hole!)
+            // ROARING EDGE-TO-EDGE LIQUID-GOLD RAIN WALL (26,000 sparks, ZERO fake hole!)
             const sc = sb.skyCenter || sb.pos;
             const br = sb.basisRight || new THREE.Vector3(1, 0, 0);
             const bu = sb.basisUp || new THREE.Vector3(0, 1, 0);
@@ -1864,7 +1846,7 @@ export class PhotorealPyroEngine {
             const clSpanX = (sb.spanX || 280) * 1.12;
             const clSpanY = (sb.spanY || 160) * 1.14;
             const tmpP = new THREE.Vector3();
-            const cloudCount = Math.round((sb.isPortrait ? 15500 : 26000) * (this.isMobile ? 0.72 : 1.0));
+            const cloudCount = 26000;
             for (let g = 0; g < cloudCount; g++) {
               const gx = (Math.random() * 2 - 1) * clSpanX;
               const gy = (Math.random() * 2 - 1) * clSpanY + 12;
@@ -1874,19 +1856,19 @@ export class PhotorealPyroEngine {
               const stC = g % 4 === 0 ? cGoldHighlight : g % 2 === 0 ? cRichAmber : cDeepGold;
               this._spawnSpark(
                 tmpP.x, tmpP.y, tmpP.z,
-                (Math.random() - 0.5) * (sb.isPortrait ? 24 : 34),
-                (Math.random() - 0.35) * (sb.isPortrait ? 20 : 28),
+                (Math.random() - 0.5) * 34,
+                (Math.random() - 0.35) * 28,
                 (Math.random() - 0.5) * 20,
                 stC, cCopper,
                 3.4 + Math.random() * 2.2,
-                sb.isPortrait ? 2.25 + Math.random() * 1.4 : 3.1 + Math.random() * 2.0,
+                3.1 + Math.random() * 2.0,
                 0.976, 12.0 + Math.random() * 6.5,
                 null, 1
               );
             }
           }
 
-          const nRays = Math.max(8, Math.round((sb.isPortrait ? 17 : 22) * wMul));
+          const nRays = Math.max(8, Math.round(22 * wMul));
           for (let r = 0; r < nRays; r++) {
             const u = Math.random() * 2 - 1;
             const th = Math.random() * Math.PI * 2;
@@ -1902,7 +1884,7 @@ export class PhotorealPyroEngine {
               0.48, 0.964, 15.0, 0.56, 0.018
             );
           }
-          const nSparks = Math.max(40, Math.round((sb.isPortrait ? 160 : 220) * wMul));
+          const nSparks = Math.max(40, Math.round(220 * wMul));
           for (let k = 0; k < nSparks; k++) {
             const u = Math.random() * 2 - 1;
             const th = Math.random() * Math.PI * 2;
@@ -1918,7 +1900,7 @@ export class PhotorealPyroEngine {
               sb.pos.z + (Math.random() - 0.5) * 8,
               vx, vy, vz,
               startC, cCopper,
-              3.0 + Math.random() * 1.9, sb.isPortrait ? 2.15 + Math.random() * 1.35 : 2.95 + Math.random() * 1.95, 0.974, 13.5, null, k % 2 === 0 ? 1 : 0
+              3.0 + Math.random() * 1.9, 2.95 + Math.random() * 1.95, 0.974, 13.5, null, k % 2 === 0 ? 1 : 0
             );
           }
           this.subBursts.splice(i, 1);

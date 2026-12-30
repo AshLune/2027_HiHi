@@ -30,15 +30,14 @@ const roundBeatSec = (v) => Math.round(v * 1000) / 1000;
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230z3 · default 巡航 auto-requests Pointer Lock on load; if the browser requires a gesture, the first click or keypress captures and the bottom hint appears');
+console.info('[2027 HiHi] build 20261230z4 · desktop-only build: mobile/touch layout, detection and mobile quality fallbacks removed');
 
 class FPVFireworksApp {
   constructor() {
     this.stage = document.getElementById('stage');
-    this.isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && window.innerWidth < 1024);
     this.elapsed = 0;
     this._avgFrameMs = 16.7;
-    this._reflectInterval = this.isMobile ? 3 : 2;
+    this._reflectInterval = 2;
     this._perfTier = 1; // 1 = FULL CINEMA | 2 = Balanced (auto on <34fps) | 3 = Smooth Rescue (auto on <22fps / software GPU)
     this._lowFpsSec = 0;
     this._highFpsSec = 0;
@@ -58,10 +57,6 @@ class FPVFireworksApp {
     this._autoCaptureClick = null;
     this._autoCaptureKey = null;
     this._mouseLockPending = false;
-    this._lookPointerFine =
-      typeof window.matchMedia === 'function'
-        ? window.matchMedia('(hover: hover) and (pointer: fine)').matches
-        : true;
 
     this._initRenderer();
     this._initScene();
@@ -92,7 +87,7 @@ class FPVFireworksApp {
 
     // Detect pure software WebGL renderers (SwiftShader/llvmpipe) & integrated GPUs (Intel Iris Xe / UHD / Vega)
     this._gpuName = 'unknown';
-    this._isIntegratedGpu = this.isMobile;
+    this._isIntegratedGpu = false;
     try {
       const gl = this.renderer.getContext();
       const dbg = gl && gl.getExtension('WEBGL_debug_renderer_info');
@@ -150,13 +145,12 @@ class FPVFireworksApp {
 
   // Universal pixel-budget DPR cap: keeps 720p/1080p razor sharp while protecting 2K/4K/HiDPI Chrome & iGPUs
   // from rendering 4M–8M pixels per frame!
-  // Full-quality default DPR (`1.5` desktop / `1.25` mobile); only eases down silently when a real device drops FPS!
+  // Full-quality desktop DPR cap (`1.5`); only eases down silently when a real device drops FPS!
   _computeSafeDpr() {
     const native = window.devicePixelRatio || 1;
-    const hardCap = this.isMobile ? 1.25 : 1.5;
-    if (this._perfTier === 3) return Math.min(native, this.isMobile ? 0.85 : 0.90);
-    if (this._perfTier === 2) return Math.min(native, this.isMobile ? 1.0 : 1.1);
-    return Math.min(native, hardCap);
+    if (this._perfTier === 3) return Math.min(native, 0.90);
+    if (this._perfTier === 2) return Math.min(native, 1.1);
+    return Math.min(native, 1.5);
   }
 
   _applyPerfTier(tier) {
@@ -183,8 +177,8 @@ class FPVFireworksApp {
 
   _initScene() {
     this.music = new MusicEngine('./assets/bgm.m4a');
-    this.horizon = new NightSkyHorizon(this.scene, this.isMobile, this.renderer, !this._isIntegratedGpu);
-    this.photoFireworks = new PhotoFireworks({ isMobile: this.isMobile });
+    this.horizon = new NightSkyHorizon(this.scene, this.renderer, !this._isIntegratedGpu);
+    this.photoFireworks = new PhotoFireworks();
 
     this.pyro = new PhotorealPyroEngine(
       this.scene,
@@ -207,7 +201,6 @@ class FPVFireworksApp {
         const pan = THREE.MathUtils.clamp(dx / 85, -0.85, 0.85);
         this.music.playRocketLaunch(pan, isHero);
       },
-      this.isMobile,
       // Light one-shot camera jolt only at actual firework detonations. This is
       // separate from onBoomAudio, so secondary shaku crackle waves and
       // sub-bursts never shake the camera.
@@ -409,7 +402,6 @@ class FPVFireworksApp {
   // and the next click captures. Esc releases the capture; clicking the stage
   // requests it again.
   _requestMouseLock() {
-    if (!this._lookPointerFine) return;
     const dom = this.renderer.domElement;
     if (!dom || document.pointerLockElement === dom) return;
     if (this._mouseLockPending) return;
@@ -433,7 +425,6 @@ class FPVFireworksApp {
   // gesture. The pending guard in _requestMouseLock prevents duplicate requests
   // when the clicked control (mode tab, stage, etc.) already requested a lock.
   _armAutoMouseCapture() {
-    if (!this._lookPointerFine) return;
     this._autoCapturePending = true;
     this._autoCaptureClick = () => {
       if (!this._autoCapturePending || document.pointerLockElement === this.renderer.domElement) return;
@@ -484,11 +475,9 @@ class FPVFireworksApp {
       this._alignMusicStart();
       window.removeEventListener('pointerdown', unlock, true);
       window.removeEventListener('keydown', unlock, true);
-      window.removeEventListener('touchstart', unlock, true);
     };
     window.addEventListener('pointerdown', unlock, true);
     window.addEventListener('keydown', unlock, true);
-    window.addEventListener('touchstart', unlock, true);
   }
 
   // When the BGM starts together with the opening, match the show clock to the
@@ -616,7 +605,6 @@ class FPVFireworksApp {
     let lastX = 0;
     let lastY = 0;
     let dragMoved = 0;
-    let pointerType = '';
     let lookActive = false;
     let activePointerId = null;
     let hoverX = 0;
@@ -688,7 +676,6 @@ class FPVFireworksApp {
       // page before any mouse interaction with the tab), while the mode has
       // already switched. One click on the 3D stage captures the mouse; that
       // click is consumed by the capture and is not fired as a shell.
-      if (!this._lookPointerFine) return;
       if (this._autoCapturePending) {
         // The automatic load-time request was refused (the common browser
         // behaviour). The page is still waiting for its first click or key.
@@ -746,16 +733,9 @@ class FPVFireworksApp {
       // pointer. Once it reaches a HUD control, hide that reticle and let the
       // control's own cursor appear so every button is clickable.
       document.body.classList.toggle('look-ui-hover', e.target !== dom);
-      // 巡航: only a held-left-button drag may change the view. Moving the
-      // mouse on its own deliberately does nothing. 逍遥 with a fine mouse
-      // steers only while its Pointer Lock capture is active (above); with the
-      // cursor released for the HUD, mouse motion does not steer. Coarse / touch
-      // pointers keep the legacy pointer-position steering below.
-      if (isCruise()) return;
-      if (this._lookPointerFine && e.pointerType === 'mouse') return;
-      const nx = (e.clientX / window.innerWidth) * 2 - 1;
-      const ny = -((e.clientY / window.innerHeight) * 2 - 1);
-      this.director.setSteer(nx * 0.78, ny * 0.62);
+      // Mouse look changes the view only while 逍遥 is captured (above) or while
+      // a 巡航 left-button drag is held; moving the cursor with the mouse free
+      // does nothing in either timeline.
     });
 
     dom.addEventListener('pointerdown', (e) => {
@@ -764,8 +744,6 @@ class FPVFireworksApp {
       // during the photo segment, when firing itself yields.
       if (
         e.button === 0 &&
-        this._lookPointerFine &&
-        e.pointerType === 'mouse' &&
         document.pointerLockElement !== dom &&
         typeof dom.requestPointerLock === 'function'
       ) {
@@ -778,7 +756,6 @@ class FPVFireworksApp {
       // countdown/2027 camera lock likewise disables drag look via
       // look-suppressed below. The fixed centre reticle stays visible.
       if (e.button !== 0 || this.photoFireworks.isBlocking) return;
-      pointerType = e.pointerType || '';
       dragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
@@ -805,27 +782,11 @@ class FPVFireworksApp {
         syncLookHover(e.clientX, e.clientY);
       }
       if (!allowFire || this.photoFireworks.isBlocking) return;
-      // Clean click launches a rising waterline firework. In 巡航 / 逍遥 with
-      // the centred reticle (fine mouse) the aim is the centre of the frame;
-      // touch keeps the actual click/tap position. The photo sequence blocks
+      // Clean click launches a rising waterline firework. With desktop mouse
+      // input the aim is the centre of the frame. The photo sequence blocks
       // firing above, while the countdown/2027 camera lock keeps the reticle
       // at the centre like the rest of cruise.
-      if (dragMoved < 8) {
-        const centerAim =
-          (cruise || this.director.mode === 'xiaoyao') &&
-          pointerType === 'mouse' &&
-          this._lookPointerFine;
-        let nx;
-        let ny;
-        if (centerAim) {
-          nx = 0;
-          ny = 0;
-        } else {
-          nx = (e.clientX / window.innerWidth) * 2 - 1;
-          ny = -((e.clientY / window.innerHeight) * 2 - 1);
-        }
-        this._fireSingleShell(nx, ny);
-      }
+      if (dragMoved < 8) this._fireSingleShell(0, 0);
     };
 
     window.addEventListener('pointerup', (e) => finishDrag(e, true));
@@ -1083,9 +1044,9 @@ class FPVFireworksApp {
     const rocketDt = Math.min(0.25, realDelta);
     this.elapsed += rawDt;
 
-    // Universal Auto-FPS Quality Governor (keeps Chrome, Edge, Safari, iGPUs, 2K/4K & phones buttery smooth!):
+    // Universal Auto-FPS Quality Governor (keeps Chrome, Edge, Safari, iGPUs & 2K/4K buttery smooth!):
     // Silent 3-Tier Auto-FPS Governor (zero user settings! Full MAX cinema beauty on fast GPUs,
-    // automatically rescues integrated GPUs / 2.5K-4K Chrome / older phones without cutting a single firework!)
+    // automatically rescues integrated GPUs / 2.5K-4K Chrome without cutting a single firework!)
     if (!document.hidden && realDelta > 0.002 && realDelta < 0.15) {
       this._avgFrameMs = this._avgFrameMs * 0.92 + (realDelta * 1000) * 0.08;
       if (this._avgFrameMs > 29) {
@@ -1110,10 +1071,8 @@ class FPVFireworksApp {
       }
     }
     // Keep reflection camera tightly locked to FPV rolls (ZERO 4-5 frame stale double-edge ghosting!).
-    // dGPU updates every frame (`1`); iGPU / mobile caps at `2` frames max (never 4-5 during flight!).
-    if (this.isMobile) {
-      this._reflectInterval = this._perfTier === 3 ? 3 : 2;
-    } else if (!this._isIntegratedGpu && this._perfTier === 1) {
+    // dGPU updates every frame (`1`); iGPU / balanced tiers cap at `2` frames.
+    if (!this._isIntegratedGpu && this._perfTier === 1) {
       this._reflectInterval = 1;
     } else {
       this._reflectInterval = 2;
@@ -1154,7 +1113,7 @@ class FPVFireworksApp {
     // look drag stay usable, with the same centre reticle as the rest of cruise.
     const photoBlocking = this.photoFireworks.isBlocking;
     document.body.classList.toggle('photo-fireworks-mode', photoBlocking);
-    // Centre reticle: fine pointers use Pointer Lock in both timelines while a
+    // Centre reticle: desktop mouse input uses Pointer Lock in both timelines while a
     // timeline is active. While captured the OS cursor is hidden and the fixed
     // centre reticle is shown; Esc releases the capture and restores the normal
     // mouse cursor while hiding the reticle in both timelines. Clicking the
@@ -1163,12 +1122,8 @@ class FPVFireworksApp {
     // Esc the cursor is a normal pointer. A locked cursor cannot hover HUD
     // controls; no mouse-following crosshair is ever used.
     const pointerLocked = document.pointerLockElement === this.renderer.domElement;
-    const lookCruise =
-      this.director.mode === 'cruise' && this._lookPointerFine && pointerLocked;
-    const lookXiaoyao =
-      this.director.mode === 'xiaoyao' &&
-      this._lookPointerFine &&
-      pointerLocked;
+    const lookCruise = this.director.mode === 'cruise' && pointerLocked;
+    const lookXiaoyao = this.director.mode === 'xiaoyao' && pointerLocked;
     document.body.classList.toggle('look-cruise', lookCruise);
     document.body.classList.toggle('look-xiaoyao', lookXiaoyao);
     // While captured, the centre reticle stays visible through every cruise

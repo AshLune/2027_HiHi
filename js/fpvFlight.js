@@ -292,18 +292,13 @@ export class FPVDroneDirector {
     // Smoothed A/D yaw input (same follow rate as look). W/S are the forward
     // speed throttle instead of steering: holding W climbs toward
     // FREE_SPEED_MAX, holding S settles at FREE_SPEED_MIN, and releasing holds
-    // the reached speed. Pitch stays on mouse / touch input.
+    // the reached speed. Pitch stays on mouse input.
     this.keyYawSmooth = 0;
     this.keyThrottleSmooth = 0;
 
     // Only actual firework detonations add to this; it drives a light one-shot
     // camera jolt and is always zero while merely flying.
     this.explosionShake = 0;
-
-    this.steerX = 0;
-    this.steerY = 0;
-    this.targetSteerX = 0;
-    this.targetSteerY = 0;
 
     this.cues = [...TIMELINE_CUES, ...CROSSING_2027_CUES, ...MODULE_FREE_CUES].map((c) => {
       const cue = {
@@ -432,13 +427,9 @@ export class FPVDroneDirector {
       this.manual2027Timer = 0;
       this.explosionShake = 0;
     } else {
-      // Mouse look in 巡航 is a pure, momentary look offset. Clear any steer or
-      // look offsets picked up in 逍遥 so the choreographed camera arrives on
-      // its authored path and orientation, not on a stale pointer position.
-      this.steerX = 0;
-      this.steerY = 0;
-      this.targetSteerX = 0;
-      this.targetSteerY = 0;
+      // Mouse look in 巡航 is a pure, momentary look offset. Clear any look
+      // offsets picked up in 逍遥 so the choreographed camera arrives on its
+      // authored path and orientation, not on a stale pointer position.
       this.lookYawOffset = 0;
       this.lookPitchOffset = 0;
       this.targetLookYawOffset = 0;
@@ -488,10 +479,6 @@ export class FPVDroneDirector {
     this.manual2027Timer = 0;
     this.finaleAnchor = null;
     this.finaleBasis = null;
-    this.steerX = 0;
-    this.steerY = 0;
-    this.targetSteerX = 0;
-    this.targetSteerY = 0;
     this.lookYawOffset = 0;
     this.lookPitchOffset = 0;
     this.targetLookYawOffset = 0;
@@ -512,10 +499,6 @@ export class FPVDroneDirector {
     this.manual2027Timer = 0;
     this.finaleAnchor = null;
     this.finaleBasis = null;
-    this.steerX = 0;
-    this.steerY = 0;
-    this.targetSteerX = 0;
-    this.targetSteerY = 0;
     this.lookYawOffset = 0;
     this.lookPitchOffset = 0;
     this.targetLookYawOffset = 0;
@@ -563,11 +546,6 @@ export class FPVDroneDirector {
     const s1 = pRise.clone();
     s1.y = WATER_Y + 4;
     this.pyro.launchRocket(pRise, { startPos: s1, type: 'peonyRing', palette: 'sapphireCyan', scale: 1.32, flightTime: 0.60 });
-  }
-
-  setSteer(nx, ny) {
-    this.targetSteerX = THREE.MathUtils.clamp(nx, -1, 1);
-    this.targetSteerY = THREE.MathUtils.clamp(ny, -1, 1);
   }
 
   // 逍遥 Pointer Lock mouse look: relative mouse movement accumulates into the
@@ -923,7 +901,7 @@ export class FPVDroneDirector {
 
     // CELEBRATORY FINALE WAVES (Left Flank + Right Mirror Flank + Distant Skyline Center!)
     // Used around `2027` and, on module-free laps, as the replacement finale. Follow
-    // the real portrait aspect so the pair still sits inside a phone's narrow frame.
+    // the real viewport aspect so the pair still sits inside narrow desktop windows.
     if (c.finaleFlank) {
       const b = this.finaleBasis || {
         origin: this.camera.position.clone(),
@@ -987,8 +965,8 @@ export class FPVDroneDirector {
       new THREE.Matrix4().lookAt(pose.pos, pose.pos.clone().addScaledVector(pose.gazeFwd, 120), this._up)
     );
     // The restored module-free pair shells use the original wide lateral offsets
-    // on landscape screens. On a phone's narrow frame those offsets would land
-    // outside the viewport, so pull only those replacement cues inward by aspect.
+    // on landscape screens. In a narrow viewport those offsets would land outside
+    // the frame, so pull only those replacement cues inward by aspect.
     const lateralScale =
       c.moduleFreeOnly && this.camera.aspect < 0.9
         ? THREE.MathUtils.clamp(this.camera.aspect / 1.1, 0.42, 1.0)
@@ -1187,8 +1165,6 @@ export class FPVDroneDirector {
     this.inVocalSlowMo = this.mode === 'cruise' && this.loopTime >= VOCAL_SLOWMO_START && this.loopTime < VOCAL_SLOWMO_END;
     this.explosionShake = Math.max(0, this.explosionShake - dt * 1.6);
 
-    this.steerX = THREE.MathUtils.lerp(this.steerX, this.targetSteerX, Math.min(1, dt * 5.2));
-    this.steerY = THREE.MathUtils.lerp(this.steerY, this.targetSteerY, Math.min(1, dt * 5.2));
     this.lookYawOffset = THREE.MathUtils.lerp(this.lookYawOffset, this.targetLookYawOffset, Math.min(1, dt * 6.5));
     this.lookPitchOffset = THREE.MathUtils.lerp(this.lookPitchOffset, this.targetLookPitchOffset, Math.min(1, dt * 6.5));
 
@@ -1218,26 +1194,14 @@ export class FPVDroneDirector {
       // speed throttle below instead of pitch.
       const keyEase = 1 - Math.exp(-dt * VIEW_FOLLOW_RATE);
       this.keyYawSmooth += (keyYawTarget - this.keyYawSmooth) * keyEase;
-      const yawInput = THREE.MathUtils.clamp(-this.steerX * 1.15 + this.keyYawSmooth * 0.9, -1.2, 1.2);
-      const pitchInput = THREE.MathUtils.clamp(this.steerY * 0.95, -1.0, 1.0);
+      const yawInput = THREE.MathUtils.clamp(this.keyYawSmooth * 0.9, -1.2, 1.2);
 
-      // Rate-based steering: smoothed A/D input / touch pointer steering.
+      // Rate-based steering: smoothed A/D input.
       const steerYaw = yawInput * 1.35 * dt;
-      const steerPitch = pitchInput * 0.95 * dt;
       this.freeYaw += steerYaw;
-      this.freePitch = THREE.MathUtils.clamp(
-        this.freePitch + steerPitch,
-        -FREE_PITCH_LIMIT,
-        FREE_PITCH_LIMIT,
-      );
       // Keep the eased Pointer Lock target in step with that steering; only
       // relative mouse movement changes the target separately (addFreeLookDelta).
       this.freeYawTarget += steerYaw;
-      this.freePitchTarget = THREE.MathUtils.clamp(
-        this.freePitchTarget + steerPitch,
-        -FREE_PITCH_LIMIT,
-        FREE_PITCH_LIMIT,
-      );
 
       // Pointer Lock relative look: ease toward the accumulated mouse target at
       // the same 6.5/s follow rate cruise uses for its drag-look offset, so the
@@ -1253,7 +1217,7 @@ export class FPVDroneDirector {
       // Banking roll from the actual yaw rate. The original steer law was
       // roll = yawInput * 0.45 with yawRate = yawInput * 1.35, i.e.
       // roll = yawRate * 0.333; using the measured yaw rate keeps that exact
-      // behaviour for keys / touch and extends the same bank to Pointer Lock.
+      // behaviour for keys and extends the same bank to Pointer Lock.
       const yawRate = dt > 1e-6 ? (this.freeYaw - prevFreeYaw) / dt : 0;
       this._prevFreeYaw = this.freeYaw;
 
@@ -1338,19 +1302,14 @@ export class FPVDroneDirector {
           desiredPos.addScaledVector(this.finaleBasis.right, Math.sin(dtFin * 0.52) * 6.5);
         }
       } else {
-        desiredPos = pose.pos.clone().addScaledVector(pose.baseRight, this.steerX * 6.0);
-        desiredPos.y += this.steerY * 3.5;
+        desiredPos = pose.pos.clone();
       }
 
       let desiredLook;
       if (isFinale && this.finaleAnchor) {
         desiredLook = this.finaleAnchor.clone().add(new THREE.Vector3(0, -14.0, 0));
       } else {
-        desiredLook = desiredPos
-          .clone()
-          .addScaledVector(pose.gazeFwd, 120)
-          .addScaledVector(pose.gazeRight, this.steerX * 9.0)
-          .addScaledVector(pose.gazeUp, this.steerY * 6.5);
+        desiredLook = desiredPos.clone().addScaledVector(pose.gazeFwd, 120);
       }
 
       if (countdownLockP > 0) {
@@ -1359,7 +1318,7 @@ export class FPVDroneDirector {
         desiredLook.lerp(countdownLook, countdownLockP);
       }
 
-      const normalRoll = pose.choreoRoll - this.steerX * 0.12 + shakeRoll;
+      const normalRoll = pose.choreoRoll + shakeRoll;
       const desiredRoll = isFinale ? shakeRoll : THREE.MathUtils.lerp(normalRoll, shakeRoll, countdownLockP);
       const slowFovPull = this.inVocalSlowMo ? -5.0 : 0;
       const desiredFov = pose.baseFov + slowFovPull;
@@ -1372,14 +1331,9 @@ export class FPVDroneDirector {
         // easing is C2-continuous at both ends, so neither the swing out of 2027
         // nor the hand-off into the next lap starts with a jerk.
         const openPose = this.getChoreographedPoseAt(0);
-        const openPos = openPose.pos.clone().addScaledVector(openPose.baseRight, this.steerX * 6.0);
-        openPos.y += this.steerY * 3.5;
-        const openLook = openPos
-          .clone()
-          .addScaledVector(openPose.gazeFwd, 120)
-          .addScaledVector(openPose.gazeRight, this.steerX * 9.0)
-          .addScaledVector(openPose.gazeUp, this.steerY * 6.5);
-        const openRoll = openPose.choreoRoll - this.steerX * 0.12 + shakeRoll;
+        const openPos = openPose.pos.clone();
+        const openLook = openPos.clone().addScaledVector(openPose.gazeFwd, 120);
+        const openRoll = openPose.choreoRoll + shakeRoll;
         const openFov = openPose.baseFov + slowFovPull;
         desiredPos.lerp(openPos, loopReturnP);
         desiredLook.lerp(openLook, loopReturnP);

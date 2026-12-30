@@ -292,8 +292,7 @@ function loadUrlImage(url) {
 }
 
 export class PhotoFireworks {
-  constructor({ isMobile = false } = {}) {
-    this.isMobile = isMobile;
+  constructor() {
     this.container = document.getElementById('photo-fireworks');
     this.canvas = document.getElementById('photo-fireworks-canvas');
 
@@ -332,7 +331,7 @@ export class PhotoFireworks {
     // Sparser than the old album: individual star pixels have room to breathe.
     // Sampling is content-aware (see _samplePhoto), so most particles gather on the
     // coloured subject and detailed edges while the pale backdrop only gets dust.
-    this._particleCount = this.isMobile ? 9000 : 16000;
+    this._particleCount = 16000;
 
     this._seeds = new Float32Array(this._particleCount * 3);
     const seedRng = mulberry32(0x2027a1b2);
@@ -958,14 +957,14 @@ export class PhotoFireworks {
   // its true world placement (identity transform); only when the drifting FPV camera
   // pushes it against a viewport edge do we gently shrink and nudge it back inside a
   // safe rectangle, with point sizes following the same scale. This keeps the whole
-  // image on screen on tall phone viewports without gluing it to the screen.
+  // image on screen without gluing it to the screen.
   _computeFraming(camera) {
     const u = this._photoUniforms;
     if (!u || !camera) return;
     camera.updateMatrixWorld(true);
 
     const safeX = 0.90;
-    const safeTop = this.isMobile ? 0.80 : 0.84;
+    const safeTop = 0.84;
     const safeBottom = -0.86;
     const hw = this._activeHalfW * u.uHalfHeight.value;
     const hh = this._activeHalfH * u.uHalfHeight.value;
@@ -1116,7 +1115,7 @@ export class PhotoFireworks {
     const width = Math.max(1, window.innerWidth);
     const height = Math.max(1, window.innerHeight);
     const aspect = width / height;
-    const pr = Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 1.75);
+    const pr = Math.min(window.devicePixelRatio || 1, 1.75);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(width, height, false);
     this._viewport = { width, height, aspect, pr };
@@ -1137,11 +1136,11 @@ export class PhotoFireworks {
     const { width, height } = this._viewport;
     // Deliberately smaller than the old full-screen album: the flight scene, bay and
     // horizon stay visible around the photo, making the image feel like a firework.
-    // Phones get a little extra margin: the world-anchored photo grows as the drone
+    // Keep the same desktop margin: the world-anchored photo grows as the drone
     // flies toward it, so the base footprint must leave room for that perspective
     // push without clipping the picture at the screen edge.
-    const maxW = width * (this.isMobile ? 0.72 : 0.56);
-    const maxH = height * (this.isMobile ? 0.42 : 0.62);
+    const maxW = width * 0.56;
+    const maxH = height * 0.62;
     let w = Math.min(maxW, maxH * aspect);
     let h = w / Math.max(aspect, 0.01);
     if (h > maxH) {
