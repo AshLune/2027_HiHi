@@ -16,7 +16,7 @@ import { pickBeatForCue } from './beatSync.js';
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230d · H triggers Crossing 2027; local photo replace removed');
+console.info('[2027 HiHi] build 20261230e · Shift toggles cruise/xiaoyao; timeline tab and V removed');
 
 class FPVFireworksApp {
   constructor() {
@@ -24,7 +24,6 @@ class FPVFireworksApp {
     this.isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && window.innerWidth < 1024);
     this.elapsed = 0;
     this.spaceHeld = false;
-    this.shiftHeld = false;
     this.particleScale = 1.0;
     this._wandRay = new THREE.Raycaster();
     this._wandNdc = new THREE.Vector2();
@@ -254,8 +253,6 @@ class FPVFireworksApp {
   _initUI() {
     this.el = {
       timelinePulse: document.getElementById('timeline-pulse'),
-      timelineCruise: document.getElementById('timeline-cruise'),
-      timelineXiaoyao: document.getElementById('timeline-xiaoyao'),
       btnSalvo: document.getElementById('btn-salvo'),
       btnCrossing2027: document.getElementById('btn-crossing2027'),
       btnGesture: document.getElementById('btn-gesture'),
@@ -264,9 +261,6 @@ class FPVFireworksApp {
       statusToast: document.getElementById('status-toast'),
     };
 
-    this.el.timelineCruise.addEventListener('click', () => this._setTimeline('cruise'));
-    this.el.timelineXiaoyao.addEventListener('click', () => this._setTimeline('xiaoyao'));
-    this._syncTimelineUI();
     this._warmTimelinePulse();
 
     this.el.btnSalvo.addEventListener('click', () => {
@@ -322,13 +316,13 @@ class FPVFireworksApp {
   }
 
   _toggleTimeline() {
-    // V toggles the two timelines. 跨越2027 is a module, not a timeline.
+    // Shift toggles the two timelines. 跨越2027 is a module, not a timeline.
     this._setTimeline(this.director.mode === 'cruise' ? 'xiaoyao' : 'cruise');
   }
 
   _setTimeline(next) {
     if (this.director.mode === next) return;
-    // V can be pressed while a look drag is still held; end it and give the
+    // Shift can be pressed while a look drag is still held; end it and give the
     // pointer capture back before the mode (and camera rig) changes.
     if (this._cancelLookDrag) this._cancelLookDrag();
     this.director.setMode(next);
@@ -347,8 +341,6 @@ class FPVFireworksApp {
       this.director.jumpTo(0);
       this.director.seedOpeningVolley();
     }
-
-    this._syncTimelineUI();
   }
 
   // 跨越2027 is a module embedded at the end of a cruise lap, not its own
@@ -367,17 +359,6 @@ class FPVFireworksApp {
     this.pyro.clear();
     this.director.jumpTo(CROSSING_2027_LEAD_IN);
     this._forceReflect = true;
-    this._syncTimelineUI();
-  }
-
-  _syncTimelineUI() {
-    const mode = this.director.mode;
-    const setActive = (btn, on) => {
-      btn.classList.toggle('active', on);
-      btn.setAttribute('aria-selected', String(on));
-    };
-    setActive(this.el.timelineCruise, mode === 'cruise');
-    setActive(this.el.timelineXiaoyao, mode === 'xiaoyao');
   }
 
   async _startMusicOnEntry() {
@@ -471,7 +452,7 @@ class FPVFireworksApp {
     };
 
     // End a look drag and drop its target early: used when a camera lock takes
-    // over mid-drag and when V switches timelines while the button is held.
+    // over mid-drag and when Shift switches timelines while the button is held.
     const cancelLookDrag = () => {
       const dirty =
         dragging ||
@@ -508,7 +489,7 @@ class FPVFireworksApp {
       }
       // While the cursor is over the stage the fixed centre reticle is the
       // pointer. Once it reaches a HUD control, hide that reticle and let the
-      // control's own cursor appear so every button/timeline tab is clickable.
+      // control's own cursor appear so every button is clickable.
       document.body.classList.toggle('look-ui-hover', e.target !== dom);
       // 巡航: only a held-left-button drag may change the view. Moving the
       // mouse on its own deliberately does nothing. 逍遥 keeps its
@@ -584,12 +565,10 @@ class FPVFireworksApp {
       if (e.code === 'Space') {
         e.preventDefault();
         this.spaceHeld = true;
-      } else if (e.key === 'Shift') {
-        this.shiftHeld = true;
+      } else if (e.key === 'Shift' && !e.repeat) {
+        this._toggleTimeline();
       } else if (['w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)) {
         this.director.setKey(e.key, true);
-      } else if (e.key === 'v' || e.key === 'V') {
-        this._toggleTimeline();
       } else if (e.key === 'g' || e.key === 'G') {
         this.el.btnGesture.click();
       } else if ((e.key === 'h' || e.key === 'H') && !e.repeat) {
@@ -601,7 +580,6 @@ class FPVFireworksApp {
 
     window.addEventListener('keyup', (e) => {
       if (e.code === 'Space') this.spaceHeld = false;
-      if (e.key === 'Shift') this.shiftHeld = false;
       if (['w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)) {
         this.director.setKey(e.key, false);
       }
@@ -853,7 +831,7 @@ class FPVFireworksApp {
     }
 
     let userParticleSlowMo = this.spaceHeld;
-    let turbo = this.shiftHeld;
+    let turbo = false;
 
     if (this.gestures.active && this.gestures.state.detected && !this.photoFireworks.isBlocking) {
       const gs = this.gestures.state;
@@ -954,7 +932,7 @@ class FPVFireworksApp {
     this.photoFireworks.update(this.camera, isXiaoyao);
 
     // Photo fireworks own all manual fire inputs from the first rocket's launch
-    // until the final image dissolves. The timeline tabs stay usable.
+    // until the final image dissolves. Shift timeline switching stays usable.
     const photoBlocking = this.photoFireworks.isBlocking;
     document.body.classList.toggle('photo-fireworks-mode', photoBlocking);
     // On a mouse-equipped device the centre reticle is the cursor over the 3D
