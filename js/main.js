@@ -16,7 +16,7 @@ import { pickBeatForCue } from './beatSync.js';
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230i · Space fires a random single shell like a click; mouse dblclick reset removed');
+console.info('[2027 HiHi] build 20261230j · 逍遥 centre reticle + mouse steering (no pointer lock); cruise drag-look unchanged');
 
 class FPVFireworksApp {
   constructor() {
@@ -518,8 +518,8 @@ class FPVFireworksApp {
       // control's own cursor appear so every button is clickable.
       document.body.classList.toggle('look-ui-hover', e.target !== dom);
       // 巡航: only a held-left-button drag may change the view. Moving the
-      // mouse on its own deliberately does nothing. 逍遥 keeps its
-      // existing pointer steering untouched.
+      // mouse on its own deliberately does nothing. 逍遥 uses the pointer
+      // position to steer the flight while the reticle stays centred.
       if (isCruise()) return;
       if (this.gestures.active && this.gestures.state.detected) return;
       const nx = (e.clientX / window.innerWidth) * 2 - 1;
@@ -556,12 +556,12 @@ class FPVFireworksApp {
         syncLookHover(e.clientX, e.clientY);
       }
       if (!allowFire || this.photoFireworks.isBlocking) return;
-      // Clean click launches a rising waterline firework. In 巡航 with the
-      // centred reticle the aim is the centre of the frame; touch and 逍遥 keep
-      // firing at the actual click/tap position.
+      // Clean click launches a rising waterline firework. In 巡航 / 逍遥 with
+      // the centred reticle (fine mouse) the aim is the centre of the frame;
+      // touch and the camera-locked cruise keep the actual click/tap position.
       if (dragMoved < 8) {
         const centerAim =
-          cruise &&
+          (cruise || this.director.mode === 'xiaoyao') &&
           pointerType === 'mouse' &&
           this._lookPointerFine &&
           !document.body.classList.contains('look-suppressed');
@@ -956,10 +956,14 @@ class FPVFireworksApp {
     // until the final image dissolves. Shift timeline switching stays usable.
     const photoBlocking = this.photoFireworks.isBlocking;
     document.body.classList.toggle('photo-fireworks-mode', photoBlocking);
-    // On a mouse-equipped device the centre reticle is the cursor over the 3D
-    // stage for the whole cruise. The mouse itself is never locked.
+    // On a mouse-equipped device the centred reticle is the pointer over the
+    // 3D stage in both timelines: cruise (drag to look) and 逍遥 (moving the
+    // mouse steers the flight). The mouse itself is never locked; moving onto
+    // HUD controls reveals the normal cursor and hides the reticle.
     const lookCruise = this.director.mode === 'cruise' && this._lookPointerFine;
+    const lookXiaoyao = this.director.mode === 'xiaoyao' && this._lookPointerFine;
     document.body.classList.toggle('look-cruise', lookCruise);
+    document.body.classList.toggle('look-xiaoyao', lookXiaoyao);
     // Do not draw a reticle over the photo sequence or while the finale/countdown
     // is holding the camera locked.
     const lookSuppressed =
