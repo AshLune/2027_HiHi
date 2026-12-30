@@ -30,7 +30,7 @@ const roundBeatSec = (v) => Math.round(v * 1000) / 1000;
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230z4 · desktop-only build: mobile/touch layout, detection and mobile quality fallbacks removed');
+console.info('[2027 HiHi] build 20261230z5 · 逍遥 release restores the ordinary arrow cursor; captured state keeps the centre reticle');
 
 class FPVFireworksApp {
   constructor() {
