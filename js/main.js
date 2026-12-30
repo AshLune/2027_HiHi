@@ -16,15 +16,13 @@ import { pickBeatForCue } from './beatSync.js';
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230f · G triggers Crossing 2027; H toggles gestures; Shift switches timelines');
+console.info('[2027 HiHi] build 20261230g · Space and manual slow-motion removed; G Crossing 2027; H gestures; Shift timelines');
 
 class FPVFireworksApp {
   constructor() {
     this.stage = document.getElementById('stage');
     this.isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && window.innerWidth < 1024);
     this.elapsed = 0;
-    this.spaceHeld = false;
-    this.particleScale = 1.0;
     this._wandRay = new THREE.Raycaster();
     this._wandNdc = new THREE.Vector2();
     this._wandPos = new THREE.Vector3();
@@ -562,9 +560,10 @@ class FPVFireworksApp {
     });
 
     window.addEventListener('keydown', (e) => {
+      // Space is no longer bound to any control. Swallow its default action so
+      // it cannot scroll the page or re-activate a HUD button that has focus.
       if (e.code === 'Space') {
         e.preventDefault();
-        this.spaceHeld = true;
       } else if (e.key === 'Shift' && !e.repeat) {
         this._toggleTimeline();
       } else if (['w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)) {
@@ -579,7 +578,6 @@ class FPVFireworksApp {
     });
 
     window.addEventListener('keyup', (e) => {
-      if (e.code === 'Space') this.spaceHeld = false;
       if (['w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)) {
         this.director.setKey(e.key, false);
       }
@@ -830,7 +828,6 @@ class FPVFireworksApp {
       this._reflectInterval = 2;
     }
 
-    let userParticleSlowMo = this.spaceHeld;
     let turbo = false;
 
     if (this.gestures.active && this.gestures.state.detected && !this.photoFireworks.isBlocking) {
@@ -903,7 +900,7 @@ class FPVFireworksApp {
 
     const isXiaoyao = this.director.mode === 'xiaoyao';
     const loopBeforeUpdate = this.director.loopTime;
-    this.director.update(this.elapsed, rawDt, 1.0, turbo, userParticleSlowMo, false);
+    this.director.update(this.elapsed, rawDt, 1.0, turbo, false);
     // Round 2 opens with the same immediate volley as round 1. The returning
     // camera has already eased into the opening view, so these new bursts simply
     // join the previous finale's falling embers instead of cutting to a reset.
@@ -920,14 +917,13 @@ class FPVFireworksApp {
     // field and warm pulse, but the fireworks stay on the normal 1x particle
     // clock. Slowing the whole particle simulation to 0.22x here left the third
     // fly-through crown hanging and expanding in slow motion right up to the
-    // first photo launch, which read as a stutter in the hand-off. Only the
-    // user holding Space slows the fireworks themselves.
-    const isSlowMoLook = this.director.inVocalSlowMo || userParticleSlowMo;
+    // first photo launch, which read as a stutter in the hand-off. All modes now
+    // run the particle clock at 1x: there is no manual slow-motion control.
+    const isSlowMoLook = this.director.inVocalSlowMo;
     document.body.classList.toggle('slowmo-glow', isSlowMoLook);
-    this.particleScale = THREE.MathUtils.lerp(this.particleScale, userParticleSlowMo ? 0.22 : 1.0, Math.min(1, rawDt * 7.5));
     this.pyro.bokehBoost = isSlowMoLook ? 1.0 : 0.0;
 
-    this.pyro.update(this.elapsed, rawDt * this.particleScale, rocketDt);
+    this.pyro.update(this.elapsed, rawDt, rocketDt);
     this.horizon.update(this.elapsed, rawDt, this.camera.position);
     this.photoFireworks.update(this.camera, isXiaoyao);
 

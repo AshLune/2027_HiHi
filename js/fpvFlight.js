@@ -52,7 +52,7 @@ export const FINALE_START = 59.0;
 // golden pulse. It deliberately does NOT slow the firework particle clock: the
 // 33.53s kamuro willow and 36.56s fly-through crown keep the normal 1x show clock
 // so they expand and clear like every other shell before the photo sequence begins.
-// Holding Space is the only manual particle slow-motion.
+// There is no manual particle slow-motion control.
 export const VOCAL_SLOWMO_START = 34.74;
 export const VOCAL_SLOWMO_END = 38.1;
 // The last stretch of the finale eases the camera from the 2027 display back to
@@ -1036,7 +1036,7 @@ export class FPVDroneDirector {
     }
   }
 
-  update(elapsed, dt, speedMul = 1.0, turbo = false, brake = false, snap = false, skipCues = false) {
+  update(elapsed, dt, speedMul = 1.0, turbo = false, snap = false, skipCues = false) {
     this.prevLoopTime = this.loopTime;
 
     if (!snap && this._isShowMode()) {
@@ -1089,7 +1089,7 @@ export class FPVDroneDirector {
       this.freeYaw += yawInput * 1.35 * dt;
       this.freePitch = THREE.MathUtils.clamp(this.freePitch + pitchInput * 0.95 * dt, -0.78, 0.78);
 
-      const targetSpd = brake ? 8 : turbo ? 96 : 46;
+      const targetSpd = turbo ? 96 : 46;
       this.freeSpeed = THREE.MathUtils.lerp(this.freeSpeed, targetSpd, Math.min(1, dt * 4.5));
 
       const targetRoll = THREE.MathUtils.clamp(yawInput * 0.45, -0.55, 0.55) + shakeRoll;
@@ -1107,7 +1107,7 @@ export class FPVDroneDirector {
         this.curPos.z *= 540 / horizR;
       }
 
-      const desiredFov = turbo ? 90 : brake ? 70 : 78;
+      const desiredFov = turbo ? 90 : 78;
       this.curFov = THREE.MathUtils.lerp(this.curFov, desiredFov, Math.min(1, dt * 8.0));
 
       this.camera.position.set(this.curPos.x + sx, this.curPos.y + sy, this.curPos.z);
@@ -1183,7 +1183,7 @@ export class FPVDroneDirector {
 
       const normalRoll = pose.choreoRoll - this.steerX * 0.12 + shakeRoll;
       const desiredRoll = isFinale ? shakeRoll : THREE.MathUtils.lerp(normalRoll, shakeRoll, countdownLockP);
-      const slowFovPull = this.inVocalSlowMo || brake ? -5.0 : 0;
+      const slowFovPull = this.inVocalSlowMo ? -5.0 : 0;
       const desiredFov = (turbo ? 85 : pose.baseFov) + slowFovPull;
       let finalRoll = desiredRoll;
       let finalFov = desiredFov;
