@@ -207,6 +207,13 @@ const RANDOM_PALS = ['kamuroGold', 'crimsonGold', 'titaniumWhite', 'sakuraRose',
 const FREE_LOOK_YAW_PER_PX = 0.0016;
 const FREE_LOOK_PITCH_PER_PX = 0.0013;
 
+// Shared view-follow rates (1/s). Exponential smoothing keeps the rotation
+// response equally silky at any frame rate. Pointer Lock look and the step
+// WASD input use the same follow rate so mouse and keyboard turns ramp in and
+// out consistently; the roll follows a little more softly, as before.
+const VIEW_FOLLOW_RATE = 6.5;
+const ROLL_FOLLOW_RATE = 6.0;
+
 function isFinaleBeatGroupCue(c) {
   return !!(c.countdownDigit || c.launch4Beams2027 || c.punchOnly2027 || c.finaleShaku);
 }
@@ -252,6 +259,10 @@ export class FPVDroneDirector {
     this.freePitchTarget = 0.12;
     this._prevFreeYaw = 0;
     this.keys = { w: false, s: false, a: false, d: false };
+    // Smoothed WASD steer input (a/d yaw, w/s pitch) so key presses ramp the
+    // yaw / pitch rate instead of stepping it instantly.
+    this.keyYawSmooth = 0;
+    this.keyPitchSmooth = 0;
 
     // Only actual firework detonations add to this; it drives a light one-shot
     // camera jolt and is always zero while merely flying.
@@ -377,6 +388,8 @@ export class FPVDroneDirector {
       this.freeYawTarget = this.freeYaw;
       this.freePitchTarget = this.freePitch;
       this._prevFreeYaw = this.freeYaw;
+      this.keyYawSmooth = 0;
+      this.keyPitchSmooth = 0;
       this.curPos.copy(this.camera.position);
       this.finaleAnchor = null;
       this.finaleBasis = null;
@@ -1113,12 +1126,18 @@ export class FPVDroneDirector {
 
     if (this.mode === 'xiaoyao') {
       const prevFreeYaw = this._prevFreeYaw;
-      const keyYaw = (this.keys.a ? 1 : 0) - (this.keys.d ? 1 : 0);
-      const keyPitch = (this.keys.w ? 1 : 0) - (this.keys.s ? 1 : 0);
-      const yawInput = THREE.MathUtils.clamp(-this.steerX * 1.15 + keyYaw * 0.9, -1.2, 1.2);
-      const pitchInput = THREE.MathUtils.clamp(this.steerY * 0.95 + keyPitch * 0.85, -1.0, 1.0);
+      const keyYawTarget = (this.keys.a ? 1 : 0) - (this.keys.d ? 1 : 0);
+      const keyPitchTarget = (this.keys.w ? 1 : 0) - (this.keys.s ? 1 : 0);
+      // WASD is a step input; filter it at the same follow rate as the mouse
+      // look so keyboard turns ease in and out instead of changing angular
+      // velocity abruptly. Steady-state turn rate is unchanged.
+      const keyEase = 1 - Math.exp(-dt * VIEW_FOLLOW_RATE);
+      this.keyYawSmooth += (keyYawTarget - this.keyYawSmooth) * keyEase;
+      this.keyPitchSmooth += (keyPitchTarget - this.keyPitchSmooth) * keyEase;
+      const yawInput = THREE.MathUtils.clamp(-this.steerX * 1.15 + this.keyYawSmooth * 0.9, -1.2, 1.2);
+      const pitchInput = THREE.MathUtils.clamp(this.steerY * 0.95 + this.keyPitchSmooth * 0.85, -1.0, 1.0);
 
-      // Original rate-based steering: keyboard turn / touch pointer position.
+      // Rate-based steering: smoothed WASD input / touch pointer steering.
       const steerYaw = yawInput * 1.35 * dt;
       const steerPitch = pitchInput * 0.95 * dt;
       this.freeYaw += steerYaw;
@@ -1131,7 +1150,7 @@ export class FPVDroneDirector {
       // Pointer Lock relative look: ease toward the accumulated mouse target at
       // the same 6.5/s follow rate cruise uses for its drag-look offset, so the
       // view turns with the cushioned FPV feel instead of snapping.
-      const lookEase = Math.min(1, dt * 6.5);
+      const lookEase = 1 - Math.exp(-dt * VIEW_FOLLOW_RATE);
       this.freeYaw += (this.freeYawTarget - this.freeYaw) * lookEase;
       this.freePitch = THREE.MathUtils.clamp(
         this.freePitch + (this.freePitchTarget - this.freePitch) * lookEase,
@@ -1150,7 +1169,8 @@ export class FPVDroneDirector {
       this.freeSpeed = THREE.MathUtils.lerp(this.freeSpeed, targetSpd, Math.min(1, dt * 4.5));
 
       const targetRoll = THREE.MathUtils.clamp(yawRate * 0.3333, -0.55, 0.55) + shakeRoll;
-      this.curRoll = THREE.MathUtils.lerp(this.curRoll, targetRoll, Math.min(1, dt * 6.0));
+      const rollEase = 1 - Math.exp(-dt * ROLL_FOLLOW_RATE);
+      this.curRoll = THREE.MathUtils.lerp(this.curRoll, targetRoll, rollEase);
 
       const euler = new THREE.Euler(this.freePitch, this.freeYaw, this.curRoll, 'YXZ');
       this._q.setFromEuler(euler);
