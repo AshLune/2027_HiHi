@@ -13,9 +13,10 @@ import { MusicEngine } from './audio.js';
 import { pickBeatForCue } from './beatSync.js';
 import { BGM_BEAT_TIMES, BGM_DURATION } from './bgmBeats.js';
 
-// 逍遥 default beat fireworks: one random shell every second BGM beat, launched
-// 0.48 s early so the bloom lands on the beat. Launch times are kept in audio
-// time [0, BGM_DURATION) so the music's own loop wraps the schedule seamlessly.
+// 逍遥 default beat fireworks: on each strong beat (every second BGM beat),
+// release a uniformly random integer 1-3 random shells, launched 0.48 s early
+// so the blooms land on the beat. Launch times are kept in audio time
+// [0, BGM_DURATION) so the music's own loop wraps the schedule seamlessly.
 const XIAOYAO_BEAT_STRIDE = 2;
 const XIAOYAO_BEAT_LAUNCH_LEAD = 0.48;
 const XIAOYAO_BEAT_LAUNCH_TIMES = BGM_BEAT_TIMES.filter((_, i) => i % XIAOYAO_BEAT_STRIDE === 0)
@@ -29,7 +30,7 @@ const roundBeatSec = (v) => Math.round(v * 1000) / 1000;
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230u · 逍遥 W/S: smooth forward-speed throttle (W to 96, S to 8, speed held on release); A/D turn unchanged');
+console.info('[2027 HiHi] build 20261230v · 逍遥 strong-beat fireworks: 1-3 random shells per strong beat (uniform integer), same cadence');
 
 class FPVFireworksApp {
   constructor() {
@@ -46,6 +47,7 @@ class FPVFireworksApp {
     this._photoBurstHistory = [];
     this._xyBeatLastAudio = null;
     this._xyBeatHistory = [];
+    this._xyVolleySeq = 0;
     this._manualShotHistory = [];
     this._xyLockHintShown = false;
     this._musicStartAligned = false;
@@ -485,9 +487,10 @@ class FPVFireworksApp {
     return shot;
   }
 
-  // 逍遥 auto-fire: every second beat of the BGM launches one random-style shell
-  // at a random spot in the forward sky. The rocket lift-off is scheduled 0.48 s
-  // before the beat so its bloom lands on the beat. Runs only in 逍遥 and only
+  // 逍遥 auto-fire: every second beat (strong beat) releases 1-3 random-style
+  // shells, with the count drawn uniformly from {1, 2, 3} for each volley, at
+  // random spots in the forward sky. The rocket lift-off is scheduled 0.48 s
+  // before the beat so the blooms land on the beat. Runs only in 逍遥 and only
   // while the audio clock is actually playing; escaping the mode, pausing the
   // BGM, or a hidden tab clears the edge tracker and never bursts past beats.
   _updateXiaoyaoBeatFireworks() {
@@ -523,22 +526,31 @@ class FPVFireworksApp {
   }
 
   _fireXiaoyaoBeatShell(launchAt) {
-    const nx = (Math.random() * 2 - 1) * 0.64;
-    const ny = 0.02 + Math.random() * 0.54;
-    const shot = this._fireSingleShell(nx, ny, 'beat');
-    if (!shot) return;
-    const audioAtFire = this.music.getCurrentTime();
     const beatAt = (((launchAt + XIAOYAO_BEAT_LAUNCH_LEAD) % BGM_DURATION) + BGM_DURATION) % BGM_DURATION;
-    this._xyBeatHistory.push({
-      launchAt: roundBeatSec(launchAt),
-      beatAt: roundBeatSec(beatAt),
-      audioAtFire: roundBeatSec(audioAtFire === null ? launchAt : audioAtFire),
-      type: shot.type,
-      palette: shot.palette,
-      nx: roundBeatSec(nx),
-      ny: roundBeatSec(ny),
-    });
-    if (this._xyBeatHistory.length > 48) this._xyBeatHistory.shift();
+    // Uniform integer 1, 2 or 3 for this strong beat.
+    const count = 1 + Math.floor(Math.random() * 3);
+    const volley = ++this._xyVolleySeq;
+    for (let index = 0; index < count; index++) {
+      const nx = (Math.random() * 2 - 1) * 0.64;
+      const ny = 0.02 + Math.random() * 0.54;
+      const shot = this._fireSingleShell(nx, ny, 'beat');
+      if (!shot) continue;
+      const audioAtFire = this.music.getCurrentTime();
+      this._xyBeatHistory.push({
+        volley,
+        index,
+        count,
+        launchAt: roundBeatSec(launchAt),
+        beatAt: roundBeatSec(beatAt),
+        audioAtFire: roundBeatSec(audioAtFire === null ? launchAt : audioAtFire),
+        type: shot.type,
+        palette: shot.palette,
+        nx: roundBeatSec(nx),
+        ny: roundBeatSec(ny),
+      });
+    }
+    // Keep about 80 strong-beat volleys even when every volley fires 3 shells.
+    while (this._xyBeatHistory.length > 240) this._xyBeatHistory.shift();
   }
 
   _initInputs() {
