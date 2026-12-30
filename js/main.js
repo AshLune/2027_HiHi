@@ -10,7 +10,6 @@ import { FPVDroneDirector, FINALE_START } from './fpvFlight.js';
 import { CROSSING_2027_LEAD_IN } from './crossing2027.js';
 import { PhotoFireworks } from './photoFireworks.js';
 import { MusicEngine } from './audio.js';
-import { HandGestureController } from './gestures.js';
 import { pickBeatForCue } from './beatSync.js';
 import { BGM_BEAT_TIMES, BGM_DURATION } from './bgmBeats.js';
 
@@ -30,21 +29,13 @@ const roundBeatSec = (v) => Math.round(v * 1000) / 1000;
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230p · 逍遥 free-flight envelope widened to r 1100 / y -120..900; flight keeps following the look direction, view feel unchanged');
+console.info('[2027 HiHi] build 20261230q · hand-gesture control removed (H key, gesture UI, MediaPipe assets); mouse / keyboard / fireworks unchanged');
 
 class FPVFireworksApp {
   constructor() {
     this.stage = document.getElementById('stage');
     this.isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && window.innerWidth < 1024);
     this.elapsed = 0;
-    this._wandRay = new THREE.Raycaster();
-    this._wandNdc = new THREE.Vector2();
-    this._wandPos = new THREE.Vector3();
-    this._wandVel = new THREE.Vector3();
-    this._wandSpPos = new THREE.Vector3();
-    this._wandInward = new THREE.Vector3();
-    this._wandPrev = null;
-    this._wasPointing = false;
     this._avgFrameMs = 16.7;
     this._reflectInterval = this.isMobile ? 3 : 2;
     this._perfTier = 1; // 1 = FULL CINEMA | 2 = Balanced (auto on <34fps) | 3 = Smooth Rescue (auto on <22fps / software GPU)
@@ -177,7 +168,6 @@ class FPVFireworksApp {
     }
     if (this.pyro && this.pyro.sparkMat) {
       this.pyro.sparkMat.uniforms.uPixelRatio.value = this._curDpr;
-      if (this.pyro.wandMat) this.pyro.wandMat.uniforms.uPixelRatio.value = this._curDpr;
     }
   }
 
@@ -248,22 +238,6 @@ class FPVFireworksApp {
       (index, target, facing) => this._onPhotoFireworkBurst(index, target, facing)
     );
 
-    this.gestures = new HandGestureController({
-      videoEl: document.getElementById('gesture-video'),
-      canvasEl: document.getElementById('gesture-canvas'),
-      preferCpuWorker: () => this._isIntegratedGpu,
-      onStatus: (msg) => this._showStatus(msg),
-      onGestureEvent: (type, coords) => {
-        if (this.photoFireworks.isBlocking) return;
-        if (type === 'pinch') {
-          this.director.fireRapidBurst(coords.x, coords.y);
-          this._showStatus('捏合连射');
-        } else if (type === 'fistRelease') {
-          this.director.fireWaterfrontWave();
-          this._showStatus('跨海齐射');
-        }
-      },
-    });
   }
 
   _initUI() {
@@ -273,9 +247,6 @@ class FPVFireworksApp {
       timelineXiaoyao: document.getElementById('timeline-xiaoyao'),
       btnSalvo: document.getElementById('btn-salvo'),
       btnCrossing2027: document.getElementById('btn-crossing2027'),
-      btnGesture: document.getElementById('btn-gesture'),
-      gesturePip: document.getElementById('gesture-pip'),
-      gestureBadge: document.getElementById('gesture-badge'),
       statusToast: document.getElementById('status-toast'),
     };
 
@@ -301,12 +272,6 @@ class FPVFireworksApp {
       this._playCrossing2027();
     });
 
-    this.el.btnGesture.addEventListener('click', async () => {
-      const ok = await this.gestures.toggle();
-      this.el.btnGesture.classList.toggle('active', ok);
-      this.el.gesturePip.classList.toggle('active', ok);
-      document.body.classList.toggle('gesture-active', ok);
-    });
   }
 
   // The full-screen golden pulse overlay animates opacity on every beat punch and
@@ -656,9 +621,7 @@ class FPVFireworksApp {
         // 逍遥 relative mouse look: movement changes the flight heading directly
         // and the heading holds when the mouse stops. The reticle stays centred.
         document.body.classList.remove('look-ui-hover');
-        if (!(this.gestures.active && this.gestures.state.detected)) {
-          this.director.addFreeLookDelta(e.movementX || 0, e.movementY || 0);
-        }
+        this.director.addFreeLookDelta(e.movementX || 0, e.movementY || 0);
         return;
       }
       if (dragging) {
@@ -685,7 +648,6 @@ class FPVFireworksApp {
       // pointers keep the legacy pointer-position steering below.
       if (isCruise()) return;
       if (this._lookPointerFine && e.pointerType === 'mouse') return;
-      if (this.gestures.active && this.gestures.state.detected) return;
       const nx = (e.clientX / window.innerWidth) * 2 - 1;
       const ny = -((e.clientY / window.innerHeight) * 2 - 1);
       this.director.setSteer(nx * 0.78, ny * 0.62);
@@ -770,8 +732,6 @@ class FPVFireworksApp {
         this.director.setKey(e.key, true);
       } else if ((e.key === 'g' || e.key === 'G') && !e.repeat) {
         this.el.btnCrossing2027.click();
-      } else if ((e.key === 'h' || e.key === 'H') && !e.repeat) {
-        this.el.btnGesture.click();
       } else if (e.key === 'f' || e.key === 'F') {
         this.el.btnSalvo.click();
       }
@@ -804,7 +764,7 @@ class FPVFireworksApp {
   // embers, rays and smoke keep their motion and receive a long, tapered fade
   // (~1.05s) so the old firework finishes naturally beneath the new bloom.
   // Later photos clear nothing; their embers drift and fall on their own.
-  // Inputs and gestures stay locked until the final photo's crisp layer has released.
+  // Inputs stay locked until the final photo's crisp layer has released.
   _onPhotoFireworkLaunch(index) {
     this.photoFireworks.noteLaunch(index);
     if (index % 5 === 0) {
@@ -978,8 +938,6 @@ class FPVFireworksApp {
         rays: this.pyro.activeRays,
         rockets: this.pyro.rockets.length,
         reflectInterval: this._reflectInterval,
-        gestureMode: this.gestures.detector ? this.gestures.detector.mode : 'off',
-        gestureDelegate: this.gestures.detector ? this.gestures.detector.delegate : 'off',
         timeline: this.director.mode,
         crossing2027Lap: this.director.isCrossing2027Lap(),
         crossing2027AutoPending: this.director.isCrossing2027AutoPending(),
@@ -1043,79 +1001,9 @@ class FPVFireworksApp {
       this._reflectInterval = 2;
     }
 
-    let turbo = false;
-
-    if (this.gestures.active && this.gestures.state.detected && !this.photoFireworks.isBlocking) {
-      const gs = this.gestures.state;
-
-      if (gs.gesture === 'point') {
-        // ☝️ Single Index Finger -> directly steer FPV camera gaze azimuth & pitch toward fingertip!
-        this._wasPointing = true;
-        this.director.setGestureLookTarget(gs.tipX, gs.tipY);
-        this.director.setSteer(gs.tipX * 0.85, gs.tipY * 0.65);
-      } else {
-        if (this._wasPointing) {
-          this._wasPointing = false;
-          this.director.resetLookAround();
-        }
-        this.director.setSteer(gs.x * 0.92, gs.y * 0.74);
-      }
-
-      if (gs.gesture === 'fist' && this.director.mode === 'xiaoyao') turbo = true;
-
-      if (!this.photoFireworks.isBlocking) {
-        const aimX = gs.gesture === 'point' || gs.gesture === 'pinch' ? gs.tipX : gs.x;
-        const aimY = gs.gesture === 'point' || gs.gesture === 'pinch' ? gs.tipY : gs.y;
-        this._wandNdc.set(aimX * 0.85, aimY * 0.78);
-        this._wandRay.setFromCamera(this._wandNdc, this.camera);
-        this._wandPos.copy(this._wandRay.ray.origin).addScaledVector(this._wandRay.ray.direction, 42);
-        if (this._wandPrev) {
-          this._wandVel.copy(this._wandPos).sub(this._wandPrev).multiplyScalar(Math.min(12, 0.35 / Math.max(0.008, rawDt)));
-        } else {
-          this._wandVel.set(0, 0, 0);
-          this._wandPrev = new THREE.Vector3();
-        }
-        this._wandPrev.copy(this._wandPos);
-
-        if (gs.gesture === 'fist') {
-          for (let k = 0; k < 8; k++) {
-            const ang = this.elapsed * 9 + k * (Math.PI / 4);
-            const rad = 3.5 + (1 - gs.charge) * 7.5;
-            this._wandSpPos.set(
-              this._wandPos.x + Math.cos(ang) * rad,
-              this._wandPos.y + Math.sin(ang) * rad,
-              this._wandPos.z + (Math.random() - 0.5) * 3
-            );
-            this._wandInward.copy(this._wandPos).sub(this._wandSpPos).multiplyScalar(3.6);
-            this.pyro.spawnWandSpark(this._wandSpPos, this._wandInward, gs.charge > 0.6 ? 0x62f6ff : 0xffdf94, 3.6 + gs.charge * 1.8);
-          }
-        } else {
-          const wandCol = gs.gesture === 'point' ? 0xffe9a6 : gs.gesture === 'pinch' ? 0xff9ec8 : 0xffcf70;
-          for (let k = 0; k < 6; k++) {
-            this.pyro.spawnWandSpark(this._wandPos, this._wandVel, wandCol, gs.gesture === 'point' ? 3.4 : 3.6);
-          }
-        }
-      }
-
-      const labels = {
-        idle: '等待识别手掌',
-        point: '食指 · 指哪看哪',
-        steer: this.director.mode === 'xiaoyao' ? '逍遥 · 星尘' : '星尘指挥 · 微调',
-        fist: gs.charge >= 0.58 ? '蓄力满 · 松手齐射' : '握拳蓄力中...',
-        pinch: '捏合 · 炫彩连射',
-      };
-      this.el.gestureBadge.textContent = labels[gs.gesture] || '手势追踪中';
-    } else {
-      if (this._wasPointing) {
-        this._wasPointing = false;
-        this.director.resetLookAround();
-      }
-      this._wandPrev = null;
-    }
-
     const isXiaoyao = this.director.mode === 'xiaoyao';
     const loopBeforeUpdate = this.director.loopTime;
-    this.director.update(this.elapsed, rawDt, 1.0, turbo, false);
+    this.director.update(this.elapsed, rawDt, 1.0, false);
     // Round 2 opens with the same immediate volley as round 1. The returning
     // camera has already eased into the opening view, so these new bursts simply
     // join the previous finale's falling embers instead of cutting to a reset.
@@ -1168,7 +1056,6 @@ class FPVFireworksApp {
     // camera lock takes over, end that drag and drop the look target so it
     // cannot resume or leak into the author's locked framing.
     if (lookSuppressed && this._cancelLookDrag) this._cancelLookDrag();
-    this.gestures.setPaused(photoBlocking);
 
     // Calm, razor-sharp non-glaring bloom during Acts 1-4 flight (`~0.34-0.48`, threshold `0.62`),
     // then smoothly swells into lush, radiant molten-gold bloom across the `59.0s-65.0s` `2027` + waterfall finale!

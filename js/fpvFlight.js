@@ -407,9 +407,8 @@ export class FPVDroneDirector {
       this.explosionShake = 0;
     } else {
       // Mouse look in 巡航 is a pure, momentary look offset. Clear any steer or
-      // look offsets picked up in 逍遥 (or via gesture look) so the choreographed
-      // camera arrives on its authored path and orientation, not on a stale
-      // pointer position.
+      // look offsets picked up in 逍遥 so the choreographed camera arrives on
+      // its authored path and orientation, not on a stale pointer position.
       this.steerX = 0;
       this.steerY = 0;
       this.targetSteerX = 0;
@@ -497,14 +496,6 @@ export class FPVDroneDirector {
     this.targetLookPitchOffset = 0;
   }
 
-  // ☝️ Single-Index-Finger Directional FPV Steering: smoothly rotates camera azimuth & elevation toward finger tip!
-  setGestureLookTarget(tipX, tipY) {
-    const nx = THREE.MathUtils.clamp(tipX, -1, 1);
-    const ny = THREE.MathUtils.clamp(tipY, -1, 1);
-    this.targetLookYawOffset = THREE.MathUtils.clamp(-nx * 1.75, -2.2, 2.2);
-    this.targetLookPitchOffset = THREE.MathUtils.clamp(ny * 0.65, -0.68, 0.72);
-  }
-
   setKey(key, down) {
     const k = key.toLowerCase();
     if (k in this.keys) this.keys[k] = down;
@@ -523,16 +514,16 @@ export class FPVDroneDirector {
     this.explosionShake = Math.min(0.34, this.explosionShake + strength);
   }
 
-  // Manual single shells (mouse click / Space) call this without a forced type
-  // or palette, so every shot randomly picks a style from RANDOM_TYPES and a
-  // colour scheme from RANDOM_PALS. Only gesture rapid-fire forces its types.
-  fireAhead(ndcX = 0, ndcY = 0, instant = false, forcedType = null, forcedPal = null) {
+  // Manual single shells (mouse click / Space) and the automatic beat loop use
+  // this; every shot randomly picks a style from RANDOM_TYPES and a palette
+  // from RANDOM_PALS.
+  fireAhead(ndcX = 0, ndcY = 0, instant = false) {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
     const target = ray.ray.origin.clone().addScaledVector(ray.ray.direction, 120 + Math.random() * 24);
     target.y = Math.max(target.y, -8);
-    const type = forcedType || RANDOM_TYPES[Math.floor(Math.random() * RANDOM_TYPES.length)];
-    const pal = forcedPal || RANDOM_PALS[Math.floor(Math.random() * RANDOM_PALS.length)];
+    const type = RANDOM_TYPES[Math.floor(Math.random() * RANDOM_TYPES.length)];
+    const pal = RANDOM_PALS[Math.floor(Math.random() * RANDOM_PALS.length)];
     if (instant) {
       this.pyro.detonate(target, type, 1.38, pal, this.camera.quaternion.clone());
       this.triggerCueHit(0.55);
@@ -552,25 +543,6 @@ export class FPVDroneDirector {
       });
     }
     return { type, palette: pal };
-  }
-
-  // 👌 Pinch Rapid-Fire Volley (连射): launches 4 rhythmic multi-color waterline rockets arcing around target!
-  fireRapidBurst(ndcX = 0, ndcY = 0) {
-    const offsets = [
-      [0, 0.02],
-      [-0.22, 0.10],
-      [0.22, 0.08],
-      [0.0, 0.16],
-    ];
-    const types = ['chrysanthemum', 'heartBurst', 'peonyRing', 'kamuroWillow'];
-    const pals = ['kamuroGold', 'sakuraRose', 'sapphireCyan', 'crimsonGold'];
-    offsets.forEach(([ox, oy], idx) => {
-      setTimeout(() => {
-        const tx = THREE.MathUtils.clamp(ndcX + ox, -0.82, 0.82);
-        const ty = THREE.MathUtils.clamp(ndcY + oy, -0.55, 0.72);
-        this.fireAhead(tx, ty, false, types[idx], pals[idx]);
-      }, idx * 125);
-    });
   }
 
   fireWaterfrontWave() {
@@ -1090,7 +1062,7 @@ export class FPVDroneDirector {
     }
   }
 
-  update(elapsed, dt, speedMul = 1.0, turbo = false, snap = false, skipCues = false) {
+  update(elapsed, dt, speedMul = 1.0, snap = false, skipCues = false) {
     this.prevLoopTime = this.loopTime;
 
     if (!snap && this._isShowMode()) {
@@ -1175,7 +1147,7 @@ export class FPVDroneDirector {
       const yawRate = dt > 1e-6 ? (this.freeYaw - prevFreeYaw) / dt : 0;
       this._prevFreeYaw = this.freeYaw;
 
-      const targetSpd = turbo ? 96 : 46;
+      const targetSpd = 46;
       this.freeSpeed = THREE.MathUtils.lerp(this.freeSpeed, targetSpd, Math.min(1, dt * 4.5));
 
       const targetRoll = THREE.MathUtils.clamp(yawRate * 0.3333, -0.55, 0.55) + shakeRoll;
@@ -1194,7 +1166,7 @@ export class FPVDroneDirector {
         this.curPos.z *= FREE_FLIGHT_RADIUS / horizR;
       }
 
-      const desiredFov = turbo ? 90 : 78;
+      const desiredFov = 78;
       this.curFov = THREE.MathUtils.lerp(this.curFov, desiredFov, Math.min(1, dt * 8.0));
 
       this.camera.position.set(this.curPos.x + sx, this.curPos.y + sy, this.curPos.z);
@@ -1271,7 +1243,7 @@ export class FPVDroneDirector {
       const normalRoll = pose.choreoRoll - this.steerX * 0.12 + shakeRoll;
       const desiredRoll = isFinale ? shakeRoll : THREE.MathUtils.lerp(normalRoll, shakeRoll, countdownLockP);
       const slowFovPull = this.inVocalSlowMo ? -5.0 : 0;
-      const desiredFov = (turbo ? 85 : pose.baseFov) + slowFovPull;
+      const desiredFov = pose.baseFov + slowFovPull;
       let finalRoll = desiredRoll;
       let finalFov = desiredFov;
 
@@ -1289,7 +1261,7 @@ export class FPVDroneDirector {
           .addScaledVector(openPose.gazeRight, this.steerX * 9.0)
           .addScaledVector(openPose.gazeUp, this.steerY * 6.5);
         const openRoll = openPose.choreoRoll - this.steerX * 0.12 + shakeRoll;
-        const openFov = (turbo ? 85 : openPose.baseFov) + slowFovPull;
+        const openFov = openPose.baseFov + slowFovPull;
         desiredPos.lerp(openPos, loopReturnP);
         desiredLook.lerp(openLook, loopReturnP);
         finalRoll = THREE.MathUtils.lerp(desiredRoll, openRoll, loopReturnP);

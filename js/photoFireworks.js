@@ -359,7 +359,7 @@ export class PhotoFireworks {
   // Public API
   // -------------------------------------------------------------------------
 
-  // Called when a photo rocket leaves the water. Input / gestures step aside from
+  // Called when a photo rocket leaves the water. Manual input steps aside from
   // this moment, before the burst, so the photo sequence owns the sky.
   noteLaunch(index) {
     this.isBlocking = true;

@@ -174,7 +174,6 @@ export class PhotorealPyroEngine {
 
     this._initRibbonStreaks();
     this._initSparkField();
-    this._initWandField();
     this._initSmokePool();
     this._initFlashPool();
 
@@ -185,8 +184,6 @@ export class PhotorealPyroEngine {
     this._sparkStaticMax = -1;
     this._rayStaticMin = 0;
     this._rayStaticMax = -1;
-    this._wandC1 = new THREE.Color(0xffffff);
-    this._wandC2 = new THREE.Color();
     this.bokehBoost = 0;
   }
 
@@ -520,88 +517,6 @@ export class PhotorealPyroEngine {
     this.scene.add(this.sparkPoints);
   }
 
-  // Completely independent hand-gesture particle trail pool & shader (NO extra orb head!):
-  // decoupled from fireworks' anti-glare clamp so adjusting firework brightness NEVER dims the gesture trail!
-  _initWandField() {
-    this.maxWand = 1600;
-    this.activeWand = 0;
-    this.wandCursor = 0;
-    const N = this.maxWand;
-    this.wPos = new Float32Array(N * 3);
-    this.wVel = new Float32Array(N * 3);
-    this.wCol = new Uint8Array(N * 3);
-    this.wColEnd = new Uint8Array(N * 3);
-    this.wLife = new Float32Array(N);
-    this.wMaxLife = new Float32Array(N);
-    this.wSize = new Float32Array(N);
-    this.wSeed = new Float32Array(N);
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(this.wPos, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('aCol', new THREE.BufferAttribute(this.wCol, 3, true).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('aColEnd', new THREE.BufferAttribute(this.wColEnd, 3, true).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('aLife', new THREE.BufferAttribute(this.wLife, 1).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('aSize', new THREE.BufferAttribute(this.wSize, 1).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('aSeed', new THREE.BufferAttribute(this.wSeed, 1).setUsage(THREE.DynamicDrawUsage));
-    geo.setDrawRange(0, 0);
-
-    this.wandMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      uniforms: {
-        uTime: { value: 0 },
-        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.25 : 1.5) },
-      },
-      vertexShader: /* glsl */ `
-        attribute vec3 aCol;
-        attribute vec3 aColEnd;
-        attribute float aLife;
-        attribute float aSize;
-        attribute float aSeed;
-        uniform float uTime;
-        uniform float uPixelRatio;
-        varying vec3 vColor;
-        varying float vAlpha;
-
-        void main() {
-          float l = clamp(aLife, 0.0, 1.0);
-          float age = 1.0 - l;
-          vColor = mix(aCol * aCol, aColEnd * aColEnd, pow(age, 0.72));
-          float pulse = 0.74 + 0.34 * sin(uTime * 18.0 + aSeed * 64.0);
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          float dist = max(6.0, -mv.z);
-          gl_PointSize = clamp(aSize * uPixelRatio * (240.0 / dist) * (0.45 + 0.55 * l), 3.0, 26.0 * uPixelRatio);
-          vAlpha = clamp(pow(l, 0.72) * smoothstep(0.0, 0.08, l) * pulse, 0.0, 1.0);
-          gl_Position = projectionMatrix * mv;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying vec3 vColor;
-        varying float vAlpha;
-        void main() {
-          if (vAlpha <= 0.004) discard;
-          vec2 uv = gl_PointCoord - 0.5;
-          float r = length(uv);
-          if (r > 0.45) discard;
-          float core = exp(-r * r * 42.0);
-          float halo = exp(-r * r * 7.2) * 0.64;
-          float edge = 1.0 - smoothstep(0.14, 0.46, r);
-          float mask = (core + halo) * edge;
-          vec3 col = min(vColor * (1.88 + core * 0.72), vec3(2.25));
-          float a = clamp(mask * vAlpha, 0.0, 0.98);
-          if (a < 0.003) discard;
-          gl_FragColor = vec4(col, a);
-        }
-      `,
-    });
-
-    this.wandPoints = new THREE.Points(geo, this.wandMat);
-    this.wandPoints.frustumCulled = false;
-    this.wandPoints.renderOrder = 15;
-    this.scene.add(this.wandPoints);
-  }
-
   // Dedicated `smokeGroup` so reflection pass can skip smoke sprites while main view showcases lush lit plumes!
   _initSmokePool() {
     this.smokeGroup = new THREE.Group();
@@ -709,30 +624,6 @@ export class PhotorealPyroEngine {
     } else {
       this.sGuided[i] = 0;
     }
-  }
-
-  spawnWandSpark(pos, vel, colorHex = 0xffe4a0, size = 3.2) {
-    this._wandC2.setHex(colorHex);
-    let i;
-    if (this.activeWand < this.maxWand) {
-      i = this.activeWand++;
-    } else {
-      i = this.wandCursor;
-      this.wandCursor = (this.wandCursor + 1) % this.maxWand;
-    }
-    const i3 = i * 3;
-    this.wPos[i3] = pos.x + (Math.random() - 0.5) * 0.85;
-    this.wPos[i3 + 1] = pos.y + (Math.random() - 0.5) * 0.85;
-    this.wPos[i3 + 2] = pos.z + (Math.random() - 0.5) * 0.85;
-    this.wVel[i3] = vel.x + (Math.random() - 0.5) * 2.4;
-    this.wVel[i3 + 1] = vel.y + (Math.random() - 0.5) * 2.4;
-    this.wVel[i3 + 2] = vel.z + (Math.random() - 0.5) * 2.4;
-    packColorSqrt(this.wCol, i3, this._wandC1);
-    packColorSqrt(this.wColEnd, i3, this._wandC2);
-    this.wLife[i] = 1.0;
-    this.wMaxLife[i] = 0.92 + Math.random() * 0.65;
-    this.wSize[i] = size;
-    this.wSeed[i] = Math.random();
   }
 
   _allocRay() {
@@ -1642,12 +1533,8 @@ export class PhotorealPyroEngine {
     this._sparkStaticMin = 0;
     this._sparkStaticMax = -1;
 
-    this.activeWand = 0;
-    this.wandCursor = 0;
-
     this.ribbonMesh.geometry.setDrawRange(0, 0);
     this.sparkPoints.geometry.setDrawRange(0, 0);
-    this.wandPoints.geometry.setDrawRange(0, 0);
 
     for (let i = 0; i < this.smokePool.length; i++) {
       const s = this.smokePool[i];
@@ -2283,52 +2170,6 @@ export class PhotorealPyroEngine {
     }
     this._sparkStaticMin = 0;
     this._sparkStaticMax = -1;
-
-    // 4b. Independent hand-gesture particle trail update (0 cost when gestures are off!)
-    if (this.wandMat) this.wandMat.uniforms.uTime.value = elapsed;
-    const wg = this.wandPoints.geometry;
-    if (this.activeWand > 0) {
-      const wDr = Math.pow(0.95, dt60);
-      for (let i = this.activeWand - 1; i >= 0; i--) {
-        this.wLife[i] -= dt / this.wMaxLife[i];
-        if (this.wLife[i] <= 0) {
-          const last = --this.activeWand;
-          if (i !== last) {
-            const i3 = i * 3;
-            const l3 = last * 3;
-            this.wPos[i3] = this.wPos[l3]; this.wPos[i3 + 1] = this.wPos[l3 + 1]; this.wPos[i3 + 2] = this.wPos[l3 + 2];
-            this.wVel[i3] = this.wVel[l3]; this.wVel[i3 + 1] = this.wVel[l3 + 1]; this.wVel[i3 + 2] = this.wVel[l3 + 2];
-            this.wCol[i3] = this.wCol[l3]; this.wCol[i3 + 1] = this.wCol[l3 + 1]; this.wCol[i3 + 2] = this.wCol[l3 + 2];
-            this.wColEnd[i3] = this.wColEnd[l3]; this.wColEnd[i3 + 1] = this.wColEnd[l3 + 1]; this.wColEnd[i3 + 2] = this.wColEnd[l3 + 2];
-            this.wLife[i] = this.wLife[last];
-            this.wMaxLife[i] = this.wMaxLife[last];
-            this.wSize[i] = this.wSize[last];
-            this.wSeed[i] = this.wSeed[last];
-          }
-          continue;
-        }
-        const i3 = i * 3;
-        this.wVel[i3] *= wDr;
-        this.wVel[i3 + 1] = this.wVel[i3 + 1] * wDr - 1.1 * dt;
-        this.wVel[i3 + 2] *= wDr;
-        this.wPos[i3] += this.wVel[i3] * dt;
-        this.wPos[i3 + 1] += this.wVel[i3 + 1] * dt;
-        this.wPos[i3 + 2] += this.wVel[i3 + 2] * dt;
-      }
-      const wCount = this.activeWand;
-      wg.setDrawRange(0, wCount);
-      if (wCount > 0) {
-        // Upload tiny 1600-point wand buffer directly (eliminates any WebGL2 partial-range quirk!)
-        wg.attributes.position.needsUpdate = true;
-        wg.attributes.aCol.needsUpdate = true;
-        wg.attributes.aColEnd.needsUpdate = true;
-        wg.attributes.aLife.needsUpdate = true;
-        wg.attributes.aSize.needsUpdate = true;
-        wg.attributes.aSeed.needsUpdate = true;
-      }
-    } else {
-      wg.setDrawRange(0, 0);
-    }
 
     // 5. Restored Lush, Warmly Re-Illuminated Volumetric Smoke Plumes!
     for (let i = 0; i < this.maxSmoke; i++) {
