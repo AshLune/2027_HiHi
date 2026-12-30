@@ -200,6 +200,13 @@ const MODULE_FREE_CUES = [
 const RANDOM_TYPES = ['chrysanthemum', 'kamuroWillow', 'strobeWillow', 'peonyRing', 'heartBurst', 'spiralGalaxy', 'flyThroughCrown'];
 const RANDOM_PALS = ['kamuroGold', 'crimsonGold', 'titaniumWhite', 'sakuraRose', 'sapphireCyan', 'amethystGold', 'emeraldGold', 'amberCopper'];
 
+// 逍遥 Pointer Lock mouse-look sensitivity (radians per CSS pixel). Lowered
+// from 0.0024 / 0.0020 in build n: the FPV view turned too fast when moving
+// the mouse. The relative mapping, cruise-style easing and FPV banking are
+// unchanged; only the gain per mouse pixel is reduced to about two thirds.
+const FREE_LOOK_YAW_PER_PX = 0.0016;
+const FREE_LOOK_PITCH_PER_PX = 0.0013;
+
 function isFinaleBeatGroupCue(c) {
   return !!(c.countdownDigit || c.launch4Beams2027 || c.punchOnly2027 || c.finaleShaku);
 }
@@ -453,8 +460,8 @@ export class FPVDroneDirector {
   // so the FPV camera banks and cushions turns the way it did before Pointer
   // Lock. When the mouse stops the target stops changing and the heading holds.
   addFreeLookDelta(dx, dy) {
-    this.freeYawTarget -= dx * 0.0024;
-    this.freePitchTarget = THREE.MathUtils.clamp(this.freePitchTarget - dy * 0.002, -0.78, 0.78);
+    this.freeYawTarget -= dx * FREE_LOOK_YAW_PER_PX;
+    this.freePitchTarget = THREE.MathUtils.clamp(this.freePitchTarget - dy * FREE_LOOK_PITCH_PER_PX, -0.78, 0.78);
   }
 
   addLookAroundDelta(dx, dy) {
