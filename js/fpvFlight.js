@@ -206,6 +206,10 @@ const RANDOM_PALS = ['kamuroGold', 'crimsonGold', 'titaniumWhite', 'sakuraRose',
 // are unchanged.
 const FREE_LOOK_YAW_PER_PX = 0.0013;
 const FREE_LOOK_PITCH_PER_PX = 0.0011;
+// Full-direction view in 逍遥: yaw is unbounded (360°) and pitch now reaches
+// about ±89° instead of the old ±45° (0.78 rad). A small margin below ±90°
+// keeps the YXZ Euler choice away from gimbal lock.
+const FREE_PITCH_LIMIT = Math.PI / 2 - 0.02;
 
 // Shared view-follow rates (1/s). Exponential smoothing keeps the rotation
 // response equally silky at any frame rate. Pointer Lock look and the step
@@ -406,7 +410,7 @@ export class FPVDroneDirector {
     if (newMode === 'xiaoyao') {
       const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
       this.freeYaw = euler.y;
-      this.freePitch = THREE.MathUtils.clamp(euler.x, -0.75, 0.75);
+      this.freePitch = THREE.MathUtils.clamp(euler.x, -FREE_PITCH_LIMIT, FREE_PITCH_LIMIT);
       this.freeYawTarget = this.freeYaw;
       this.freePitchTarget = this.freePitch;
       this._prevFreeYaw = this.freeYaw;
@@ -496,7 +500,11 @@ export class FPVDroneDirector {
   // Lock. When the mouse stops the target stops changing and the heading holds.
   addFreeLookDelta(dx, dy) {
     this.freeYawTarget -= dx * FREE_LOOK_YAW_PER_PX;
-    this.freePitchTarget = THREE.MathUtils.clamp(this.freePitchTarget - dy * FREE_LOOK_PITCH_PER_PX, -0.78, 0.78);
+    this.freePitchTarget = THREE.MathUtils.clamp(
+      this.freePitchTarget - dy * FREE_LOOK_PITCH_PER_PX,
+      -FREE_PITCH_LIMIT,
+      FREE_PITCH_LIMIT,
+    );
   }
 
   addLookAroundDelta(dx, dy) {
@@ -1136,11 +1144,19 @@ export class FPVDroneDirector {
       const steerYaw = yawInput * 1.35 * dt;
       const steerPitch = pitchInput * 0.95 * dt;
       this.freeYaw += steerYaw;
-      this.freePitch = THREE.MathUtils.clamp(this.freePitch + steerPitch, -0.78, 0.78);
+      this.freePitch = THREE.MathUtils.clamp(
+        this.freePitch + steerPitch,
+        -FREE_PITCH_LIMIT,
+        FREE_PITCH_LIMIT,
+      );
       // Keep the eased Pointer Lock target in step with that steering; only
       // relative mouse movement changes the target separately (addFreeLookDelta).
       this.freeYawTarget += steerYaw;
-      this.freePitchTarget = THREE.MathUtils.clamp(this.freePitchTarget + steerPitch, -0.78, 0.78);
+      this.freePitchTarget = THREE.MathUtils.clamp(
+        this.freePitchTarget + steerPitch,
+        -FREE_PITCH_LIMIT,
+        FREE_PITCH_LIMIT,
+      );
 
       // Pointer Lock relative look: ease toward the accumulated mouse target at
       // the same 6.5/s follow rate cruise uses for its drag-look offset, so the
@@ -1149,8 +1165,8 @@ export class FPVDroneDirector {
       this.freeYaw += (this.freeYawTarget - this.freeYaw) * lookEase;
       this.freePitch = THREE.MathUtils.clamp(
         this.freePitch + (this.freePitchTarget - this.freePitch) * lookEase,
-        -0.78,
-        0.78,
+        -FREE_PITCH_LIMIT,
+        FREE_PITCH_LIMIT,
       );
 
       // Banking roll from the actual yaw rate. The original steer law was
