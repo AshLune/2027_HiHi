@@ -30,7 +30,7 @@ const roundBeatSec = (v) => Math.round(v * 1000) / 1000;
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230z2 · 巡航 release restores the normal cursor and hides the centre reticle; capture and release hints show on every pointer-lock transition in both timelines');
+console.info('[2027 HiHi] build 20261230z3 · default 巡航 auto-requests Pointer Lock on load; if the browser requires a gesture, the first click or keypress captures and the bottom hint appears');
 
 class FPVFireworksApp {
   constructor() {
@@ -50,6 +50,14 @@ class FPVFireworksApp {
     this._xyVolleySeq = 0;
     this._manualShotHistory = [];
     this._musicStartAligned = false;
+    // One-shot startup capture: try Pointer Lock as soon as the default 巡航
+    // page loads. Desktop browsers normally require a user gesture, so if that
+    // first request is refused, the first click or keypress retries it. Once a
+    // capture succeeds this is disarmed: Esc must never auto-recapture.
+    this._autoCapturePending = false;
+    this._autoCaptureClick = null;
+    this._autoCaptureKey = null;
+    this._mouseLockPending = false;
     this._lookPointerFine =
       typeof window.matchMedia === 'function'
         ? window.matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -59,6 +67,7 @@ class FPVFireworksApp {
     this._initScene();
     this._initUI();
     this._initInputs();
+    this._armAutoMouseCapture();
     this._exposeDebug();
 
     this.director.seedOpeningVolley();
@@ -403,11 +412,54 @@ class FPVFireworksApp {
     if (!this._lookPointerFine) return;
     const dom = this.renderer.domElement;
     if (!dom || document.pointerLockElement === dom) return;
+    if (this._mouseLockPending) return;
     if (typeof dom.requestPointerLock !== 'function') return;
+    this._mouseLockPending = true;
     try {
       const pending = dom.requestPointerLock();
-      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
-    } catch {}
+      if (pending && typeof pending.catch === 'function') {
+        pending.catch(() => {
+          this._mouseLockPending = false;
+        });
+      }
+    } catch {
+      this._mouseLockPending = false;
+    }
+  }
+
+  // Startup-only auto capture for the default 巡航 entry. The initial request
+  // is issued without a gesture (some environments may allow it). If a browser
+  // refuses it, the first click anywhere or keypress retries with a valid
+  // gesture. The pending guard in _requestMouseLock prevents duplicate requests
+  // when the clicked control (mode tab, stage, etc.) already requested a lock.
+  _armAutoMouseCapture() {
+    if (!this._lookPointerFine) return;
+    this._autoCapturePending = true;
+    this._autoCaptureClick = () => {
+      if (!this._autoCapturePending || document.pointerLockElement === this.renderer.domElement) return;
+      this._requestMouseLock();
+    };
+    this._autoCaptureKey = (e) => {
+      if (!this._autoCapturePending || e.repeat || e.key === 'Escape') return;
+      this._requestMouseLock();
+    };
+    // Bubble phase: let a clicked control finish its own action (and any lock
+    // request it makes) before we retry.
+    window.addEventListener('click', this._autoCaptureClick);
+    window.addEventListener('keydown', this._autoCaptureKey);
+    this._requestMouseLock();
+  }
+
+  _disarmAutoMouseCapture() {
+    this._autoCapturePending = false;
+    if (this._autoCaptureClick) {
+      window.removeEventListener('click', this._autoCaptureClick);
+      this._autoCaptureClick = null;
+    }
+    if (this._autoCaptureKey) {
+      window.removeEventListener('keydown', this._autoCaptureKey);
+      this._autoCaptureKey = null;
+    }
   }
 
   async _startMusicOnEntry() {
@@ -608,7 +660,11 @@ class FPVFireworksApp {
 
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === dom;
+      this._mouseLockPending = false;
       if (locked) {
+        // The startup auto-capture is one-shot; after this, Esc followed by a
+        // click on the stage / mode entry is the only way to recapture.
+        this._disarmAutoMouseCapture();
         document.body.classList.remove('look-ui-hover');
         // Both timelines show a hint on every capture and on every release,
         // not just the first capture. Recapturing after Esc re-explains the
@@ -627,11 +683,22 @@ class FPVFireworksApp {
       wasPointerLocked = locked;
     });
     document.addEventListener('pointerlockerror', () => {
+      this._mouseLockPending = false;
       // Chrome can refuse the keyboard-initiated request (observed on a fresh
       // page before any mouse interaction with the tab), while the mode has
       // already switched. One click on the 3D stage captures the mouse; that
       // click is consumed by the capture and is not fired as a shell.
       if (!this._lookPointerFine) return;
+      if (this._autoCapturePending) {
+        // The automatic load-time request was refused (the common browser
+        // behaviour). The page is still waiting for its first click or key.
+        this._showStatus(
+          this.director.mode === 'cruise'
+            ? '点击页面任意处自动捕获鼠标 · 按住左键拖动环视'
+            : '点击页面任意处自动捕获鼠标 · 移动鼠标控制方向'
+        );
+        return;
+      }
       this._showStatus(
         this.director.mode === 'cruise'
           ? '点击画面捕获鼠标 · 按住左键拖动环视'
