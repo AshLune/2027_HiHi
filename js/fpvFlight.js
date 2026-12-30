@@ -200,12 +200,12 @@ const MODULE_FREE_CUES = [
 const RANDOM_TYPES = ['chrysanthemum', 'kamuroWillow', 'strobeWillow', 'peonyRing', 'heartBurst', 'spiralGalaxy', 'flyThroughCrown'];
 const RANDOM_PALS = ['kamuroGold', 'crimsonGold', 'titaniumWhite', 'sakuraRose', 'sapphireCyan', 'amethystGold', 'emeraldGold', 'amberCopper'];
 
-// 逍遥 Pointer Lock mouse-look sensitivity (radians per CSS pixel). Lowered
-// from 0.0024 / 0.0020 in build n: the FPV view turned too fast when moving
-// the mouse. The relative mapping, cruise-style easing and FPV banking are
-// unchanged; only the gain per mouse pixel is reduced to about two thirds.
-const FREE_LOOK_YAW_PER_PX = 0.0016;
-const FREE_LOOK_PITCH_PER_PX = 0.0013;
+// 逍遥 Pointer Lock mouse-look sensitivity (radians per CSS pixel). Build n
+// lowered it from 0.0024 / 0.0020 to 0.0016 / 0.0013; build w lowers it again
+// to 0.0013 / 0.0011. The relative mapping, cruise-style easing and FPV banking
+// are unchanged.
+const FREE_LOOK_YAW_PER_PX = 0.0013;
+const FREE_LOOK_PITCH_PER_PX = 0.0011;
 
 // Shared view-follow rates (1/s). Exponential smoothing keeps the rotation
 // response equally silky at any frame rate. Pointer Lock look and the step
@@ -225,11 +225,12 @@ const FREE_FLIGHT_Y_MIN = -120;
 const FREE_FLIGHT_Y_MAX = 900;
 
 // 逍遥 forward speed (units/s). 46 is the original free-flight speed; W climbs
-// smoothly to the old boost cap (96) and S settles at the old brake floor (8).
-// W/S are rate-based throttle inputs; releasing them holds the reached speed.
+// smoothly to FREE_SPEED_MAX (80; lowered from 96 in build w) and S settles at
+// the old brake floor (8). W/S are rate-based throttle inputs; releasing them
+// holds the reached speed.
 const FREE_SPEED_BASE = 46;
 const FREE_SPEED_MIN = 8;
-const FREE_SPEED_MAX = 96;
+const FREE_SPEED_MAX = 80;
 const FREE_SPEED_ACCEL = 30;
 
 function isFinaleBeatGroupCue(c) {
