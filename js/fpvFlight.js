@@ -501,6 +501,7 @@ export class FPVDroneDirector {
         onDetonate: () => this.triggerCueHit(0.50),
       });
     }
+    return { type, palette: pal };
   }
 
   // 👌 Pinch Rapid-Fire Volley (连射): launches 4 rhythmic multi-color waterline rockets arcing around target!

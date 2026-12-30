@@ -12,11 +12,25 @@ import { PhotoFireworks } from './photoFireworks.js';
 import { MusicEngine } from './audio.js';
 import { HandGestureController } from './gestures.js';
 import { pickBeatForCue } from './beatSync.js';
+import { BGM_BEAT_TIMES, BGM_DURATION } from './bgmBeats.js';
+
+// 逍遥 default beat fireworks: one random shell every second BGM beat, launched
+// 0.48 s early so the bloom lands on the beat. Launch times are kept in audio
+// time [0, BGM_DURATION) so the music's own loop wraps the schedule seamlessly.
+const XIAOYAO_BEAT_STRIDE = 2;
+const XIAOYAO_BEAT_LAUNCH_LEAD = 0.48;
+const XIAOYAO_BEAT_LAUNCH_TIMES = BGM_BEAT_TIMES.filter((_, i) => i % XIAOYAO_BEAT_STRIDE === 0)
+  .map((beatTime) => {
+    const launchAt = beatTime - XIAOYAO_BEAT_LAUNCH_LEAD;
+    return ((launchAt % BGM_DURATION) + BGM_DURATION) % BGM_DURATION;
+  })
+  .sort((a, b) => a - b);
+const roundBeatSec = (v) => Math.round(v * 1000) / 1000;
 
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230j · 逍遥 centre reticle + mouse steering (no pointer lock); cruise drag-look unchanged');
+console.info('[2027 HiHi] build 20261230k · 逍遥 auto beat fireworks (random styles, every 2 beats); centre reticle retained');
 
 class FPVFireworksApp {
   constructor() {
@@ -39,6 +53,8 @@ class FPVFireworksApp {
     this._beatSnapHistory = [];
     this._flythroughBoomHistory = [];
     this._photoBurstHistory = [];
+    this._xyBeatLastAudio = null;
+    this._xyBeatHistory = [];
     this._musicStartAligned = false;
     this._lookPointerFine =
       typeof window.matchMedia === 'function'
@@ -334,9 +350,13 @@ class FPVFireworksApp {
     this.photoFireworks.reset();
     this._photoBurstHistory.length = 0;
     this.pyro.clear();
+    this._xyBeatLastAudio = null;
 
     if (next === 'xiaoyao') {
-      // Blank timeline: stop the show clock and clear all scheduled effects.
+      // Free-flight timeline: stop the 65s show clock and clear scheduled show
+      // effects. BGM keeps playing; the automatic beat fireworks below follow
+      // the audio clock instead of the show clock.
+      this._xyBeatHistory.length = 0;
       this.director.loopTime = 0;
       this.director.prevLoopTime = 0;
     } else {
@@ -366,6 +386,7 @@ class FPVFireworksApp {
     this.pyro.clear();
     this.director.jumpTo(CROSSING_2027_LEAD_IN);
     this._forceReflect = true;
+    this._xyBeatLastAudio = null;
     this._syncTimelineUI();
   }
 
@@ -437,12 +458,68 @@ class FPVFireworksApp {
     }, 2800);
   }
 
-  // Single manual shell shared by mouse clicks and the Space key. No forced
-  // type or palette: fireAhead picks a random style and palette for each shot.
-  _fireManualShell(nx = 0, ny = 0) {
-    if (this.photoFireworks.isBlocking) return false;
-    this.director.fireAhead(nx, ny, false);
-    return true;
+  // One random single shell shared by mouse clicks, the Space key and the
+  // automatic 逍遥 beat loop. No forced type or palette: fireAhead picks both
+  // randomly for every shot and returns what it launched.
+  _fireSingleShell(nx = 0, ny = 0) {
+    if (this.photoFireworks.isBlocking) return null;
+    return this.director.fireAhead(nx, ny, false);
+  }
+
+  // 逍遥 auto-fire: every second beat of the BGM launches one random-style shell
+  // at a random spot in the forward sky. The rocket lift-off is scheduled 0.48 s
+  // before the beat so its bloom lands on the beat. Runs only in 逍遥 and only
+  // while the audio clock is actually playing; escaping the mode, pausing the
+  // BGM, or a hidden tab clears the edge tracker and never bursts past beats.
+  _updateXiaoyaoBeatFireworks() {
+    if (this.director.mode !== 'xiaoyao') {
+      this._xyBeatLastAudio = null;
+      return;
+    }
+    const audioNow = this.music.getCurrentTime();
+    if (audioNow === null) {
+      this._xyBeatLastAudio = null;
+      return;
+    }
+    const last = this._xyBeatLastAudio;
+    this._xyBeatLastAudio = audioNow;
+    if (last === null || document.hidden) return;
+
+    let segments;
+    if (audioNow >= last) {
+      // A long jump means a seek or a stalled/hidden tab: resync, never catch up
+      // by launching a volley of overdue shells.
+      if (audioNow - last > 0.35) return;
+      segments = [[last, audioNow]];
+    } else {
+      // The BGM element looped: (last, BGM_DURATION] then [0, audioNow].
+      if (BGM_DURATION - last + audioNow > 0.35) return;
+      segments = [[last, BGM_DURATION], [0, audioNow]];
+    }
+
+    for (const launchAt of XIAOYAO_BEAT_LAUNCH_TIMES) {
+      if (!segments.some(([a, b]) => launchAt > a && launchAt <= b)) continue;
+      this._fireXiaoyaoBeatShell(launchAt);
+    }
+  }
+
+  _fireXiaoyaoBeatShell(launchAt) {
+    const nx = (Math.random() * 2 - 1) * 0.64;
+    const ny = 0.02 + Math.random() * 0.54;
+    const shot = this._fireSingleShell(nx, ny);
+    if (!shot) return;
+    const audioAtFire = this.music.getCurrentTime();
+    const beatAt = (((launchAt + XIAOYAO_BEAT_LAUNCH_LEAD) % BGM_DURATION) + BGM_DURATION) % BGM_DURATION;
+    this._xyBeatHistory.push({
+      launchAt: roundBeatSec(launchAt),
+      beatAt: roundBeatSec(beatAt),
+      audioAtFire: roundBeatSec(audioAtFire === null ? launchAt : audioAtFire),
+      type: shot.type,
+      palette: shot.palette,
+      nx: roundBeatSec(nx),
+      ny: roundBeatSec(ny),
+    });
+    if (this._xyBeatHistory.length > 48) this._xyBeatHistory.shift();
   }
 
   _initInputs() {
@@ -574,7 +651,7 @@ class FPVFireworksApp {
           nx = (e.clientX / window.innerWidth) * 2 - 1;
           ny = -((e.clientY / window.innerHeight) * 2 - 1);
         }
-        this._fireManualShell(nx, ny);
+        this._fireSingleShell(nx, ny);
       }
     };
 
@@ -588,7 +665,7 @@ class FPVFireworksApp {
         // key repeat so holding it still fires only once, and swallow the
         // default so it cannot scroll or re-activate a focused HUD button.
         e.preventDefault();
-        if (!e.repeat) this._fireManualShell(0, 0);
+        if (!e.repeat) this._fireSingleShell(0, 0);
       } else if (e.key === 'Shift' && !e.repeat) {
         this._toggleTimeline();
       } else if (['w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)) {
@@ -745,6 +822,14 @@ class FPVFireworksApp {
         this._forceReflect = true;
       },
       beatSnaps: () => this._beatSnapHistory.slice(),
+      xiaoyaoBeat: () => ({
+        beatStride: XIAOYAO_BEAT_STRIDE,
+        launchLeadSec: XIAOYAO_BEAT_LAUNCH_LEAD,
+        scheduledPerLoop: XIAOYAO_BEAT_LAUNCH_TIMES.length,
+        launchTimes: XIAOYAO_BEAT_LAUNCH_TIMES.slice(),
+        lastAudio: this._xyBeatLastAudio === null ? null : roundBeatSec(this._xyBeatLastAudio),
+        history: this._xyBeatHistory.map((e) => ({ ...e })),
+      }),
       flythroughBooms: () => this._flythroughBoomHistory.map((e) => ({
         audioTime: e.audioTime === null ? null : Math.round(e.audioTime * 1000) / 1000,
         loopTime: Math.round(e.loopTime * 1000) / 1000,
@@ -948,6 +1033,7 @@ class FPVFireworksApp {
     document.body.classList.toggle('slowmo-glow', isSlowMoLook);
     this.pyro.bokehBoost = isSlowMoLook ? 1.0 : 0.0;
 
+    this._updateXiaoyaoBeatFireworks();
     this.pyro.update(this.elapsed, rawDt, rocketDt);
     this.horizon.update(this.elapsed, rawDt, this.camera.position);
     this.photoFireworks.update(this.camera, isXiaoyao);
