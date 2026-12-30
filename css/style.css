@@ -93,11 +93,13 @@ body.photo-fireworks-mode #btn-crossing2027 {
 }
 
 /* Cruise / 逍遥 centre reticle: over the 3D stage the OS cursor is hidden and
-   this reticle is the pointer. In cruise a held-left drag changes the look; in
-   逍遥 moving the mouse steers the flight. Moving onto a HUD control reveals
-   that control's cursor and hides the reticle, so timeline tabs and buttons stay
-   directly clickable. The mouse is never locked. Photo fireworks and the 2027
-   lock hide the reticle. */
+   this fixed reticle is the pointer. In cruise a held-left drag changes the
+   look; in 逍遥 moving the mouse steers the flight. Moving onto a HUD control
+   reveals that control's cursor and hides the reticle, so timeline tabs and
+   buttons stay directly clickable. The mouse is never locked. Cruise never
+   shows a mouse-following crosshair cursor; only the photo sequence hides the
+   reticle (falling back to a normal arrow), while the countdown/2027 camera
+   lock keeps it fixed at the centre just like the rest of cruise. */
 #look-crosshair {
   position: fixed;
   left: 50%;
@@ -144,12 +146,18 @@ body.photo-fireworks-mode #btn-crossing2027 {
     var(--look-ink) 64% 100%
   );
 }
-body.look-cruise:not(.look-suppressed):not(.look-ui-hover) #look-crosshair,
-body.look-xiaoyao:not(.look-suppressed):not(.look-ui-hover) #look-crosshair {
+body.look-cruise:not(.look-reticle-hidden):not(.look-ui-hover) #look-crosshair,
+body.look-xiaoyao:not(.look-reticle-hidden):not(.look-ui-hover) #look-crosshair {
   opacity: 0.92;
 }
-body.look-cruise:not(.look-suppressed):not(.look-ui-hover) #stage canvas,
-body.look-xiaoyao:not(.look-suppressed):not(.look-ui-hover) #stage canvas {
+/* Cruise: never use the mouse-following crosshair cursor. While the fixed
+   centre reticle is visible it replaces the OS cursor; when the photo sequence
+   hides the reticle, show a normal arrow rather than a crosshair. */
+body.timeline-cruise #stage canvas {
+  cursor: default;
+}
+body.timeline-cruise.look-cruise:not(.look-reticle-hidden):not(.look-ui-hover) #stage canvas,
+body.look-xiaoyao:not(.look-reticle-hidden):not(.look-ui-hover) #stage canvas {
   cursor: none;
 }
 

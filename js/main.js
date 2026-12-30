@@ -29,7 +29,7 @@ const roundBeatSec = (v) => Math.round(v * 1000) / 1000;
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230q · hand-gesture control removed (H key, gesture UI, MediaPipe assets); mouse / keyboard / fireworks unchanged');
+console.info('[2027 HiHi] build 20261230r · cruise: fixed centre reticle only, no mouse-following crosshair; countdown/2027 keeps the same fixed centre reticle');
 
 class FPVFireworksApp {
   constructor() {
@@ -369,6 +369,8 @@ class FPVFireworksApp {
 
   _syncTimelineUI() {
     const mode = this.director.mode;
+    document.body.classList.toggle('timeline-cruise', mode === 'cruise');
+    document.body.classList.toggle('timeline-xiaoyao', mode === 'xiaoyao');
     const setActive = (btn, on) => {
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', String(on));
@@ -695,13 +697,15 @@ class FPVFireworksApp {
       if (!allowFire || this.photoFireworks.isBlocking) return;
       // Clean click launches a rising waterline firework. In 巡航 / 逍遥 with
       // the centred reticle (fine mouse) the aim is the centre of the frame;
-      // touch and the camera-locked cruise keep the actual click/tap position.
+      // touch keeps the actual click/tap position. Only the photo sequence
+      // hides the reticle (and blocks input) — the countdown/2027 camera lock
+      // keeps it at the centre like the rest of cruise.
       if (dragMoved < 8) {
         const centerAim =
           (cruise || this.director.mode === 'xiaoyao') &&
           pointerType === 'mouse' &&
           this._lookPointerFine &&
-          !document.body.classList.contains('look-suppressed');
+          !document.body.classList.contains('look-reticle-hidden');
         let nx;
         let ny;
         if (centerAim) {
@@ -1035,10 +1039,14 @@ class FPVFireworksApp {
     // until the final image dissolves. Shift timeline switching stays usable.
     const photoBlocking = this.photoFireworks.isBlocking;
     document.body.classList.toggle('photo-fireworks-mode', photoBlocking);
-    // Centre reticle in cruise: fine pointers hide the OS cursor over the stage
-    // and drag to look; nothing is locked and moving onto HUD controls reveals
-    // the normal cursor. In 逍遥 the reticle is shown while its Pointer Lock
-    // capture is active (Esc releases the cursor for HUD clicks).
+    // Centre reticle: fine pointers hide the OS cursor over the stage and drag
+    // to look; nothing is locked and moving onto HUD controls reveals the
+    // normal cursor. In 逍遥 the reticle is shown while its Pointer Lock
+    // capture is active (Esc releases the cursor for HUD clicks). Cruise never
+    // uses a mouse-following crosshair cursor: the fixed centre reticle is the
+    // pointer, and the photo sequence temporarily hides it in favour of a
+    // normal arrow. The countdown/2027 camera lock keeps the reticle fixed at
+    // the centre, same as the rest of cruise.
     const lookCruise = this.director.mode === 'cruise' && this._lookPointerFine;
     const lookXiaoyao =
       this.director.mode === 'xiaoyao' &&
@@ -1046,16 +1054,25 @@ class FPVFireworksApp {
       document.pointerLockElement === this.renderer.domElement;
     document.body.classList.toggle('look-cruise', lookCruise);
     document.body.classList.toggle('look-xiaoyao', lookXiaoyao);
-    // Do not draw a reticle over the photo sequence or while the finale/countdown
-    // is holding the camera locked.
-    const lookSuppressed =
-      photoBlocking ||
-      (this.director.mode === 'cruise' && this.director.lookBlend < 0.25);
+    // Only the photo sequence hides the reticle. The finale/countdown camera
+    // lock keeps the reticle visible at the centre; it only makes drag look
+    // yield to the authored framing.
+    const wasLookSuppressed = document.body.classList.contains('look-suppressed');
+    const reticleHidden = photoBlocking;
+    document.body.classList.toggle('look-reticle-hidden', reticleHidden);
+    const cameraLocked =
+      this.director.mode === 'cruise' && this.director.lookBlend < 0.25;
+    const lookSuppressed = photoBlocking || cameraLocked;
     document.body.classList.toggle('look-suppressed', lookSuppressed);
     // If a look drag is still held when the photo sequence or the countdown
     // camera lock takes over, end that drag and drop the look target so it
-    // cannot resume or leak into the author's locked framing.
-    if (lookSuppressed && this._cancelLookDrag) this._cancelLookDrag();
+    // cannot resume or leak into the author's locked framing. Only cancel on
+    // the transition: a fresh click begun while the camera is locked must
+    // survive to pointerup so it can still fire one shell from the fixed
+    // centre reticle (lookActive is already false for it).
+    if (lookSuppressed && !wasLookSuppressed && this._cancelLookDrag) {
+      this._cancelLookDrag();
+    }
 
     // Calm, razor-sharp non-glaring bloom during Acts 1-4 flight (`~0.34-0.48`, threshold `0.62`),
     // then smoothly swells into lush, radiant molten-gold bloom across the `59.0s-65.0s` `2027` + waterfall finale!

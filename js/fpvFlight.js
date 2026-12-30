@@ -245,8 +245,9 @@ export class FPVDroneDirector {
     this.prevLoopTime = 0;
     this.inVocalSlowMo = false;
     // 0..1 weight of manual look input after the countdown/2027 camera locks draw
-    // in. main.js uses it to hide the centre reticle while the camera is held
-    // by the finale; the flight path itself never depends on mouse input.
+    // in. main.js uses it to let drag look yield while the camera is held by the
+    // finale (the fixed centre reticle stays visible); the flight path itself
+    // never depends on mouse input.
     this.lookBlend = 1;
 
     this.curPos = this.spline.getPointAt(0);
