@@ -93,13 +93,14 @@ body.photo-fireworks-mode #btn-crossing2027 {
 }
 
 /* Cruise / 逍遥 centre reticle: over the 3D stage the OS cursor is hidden and
-   this fixed reticle is the pointer. In cruise a held-left drag changes the
-   look; in 逍遥 moving the mouse steers the flight. Moving onto a HUD control
-   reveals that control's cursor and hides the reticle, so timeline tabs and
-   buttons stay directly clickable. The mouse is never locked. Cruise never
-   shows a mouse-following crosshair cursor: the fixed centre reticle is the
-   pointer through normal cruise, the photo sequence and the countdown/2027
-   camera lock alike. */
+   this fixed reticle is the pointer. Fine pointers use Pointer Lock in both
+   timelines while active, so Esc must release the cursor before HUD controls
+   can be clicked; clicking the stage recaptures. In cruise a held-left drag
+   changes the look; in 逍遥 moving the mouse steers the flight. Once released,
+   moving onto a HUD control reveals that control's cursor and hides the
+   reticle. Cruise never shows a mouse-following crosshair cursor: the fixed
+   centre reticle is the pointer through normal cruise, the photo sequence and
+   the countdown/2027 camera lock alike. */
 #look-crosshair {
   position: fixed;
   left: 50%;
@@ -152,7 +153,8 @@ body.look-xiaoyao:not(.look-ui-hover) #look-crosshair {
 }
 /* Cruise: never use the mouse-following crosshair cursor. The fixed centre
    reticle replaces the OS cursor in every cruise phase (photo fireworks and
-   the countdown/2027 lock included). */
+   the countdown/2027 lock included). Pointer Lock hides the OS cursor entirely
+   while captured; after Esc the reticle remains over the stage. */
 body.timeline-cruise #stage canvas {
   cursor: default;
 }
