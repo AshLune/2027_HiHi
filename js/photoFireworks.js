@@ -20,8 +20,8 @@
 // in the sky with the same drag/gravity/ember physics as the rest of the show.
 // There is no opaque album layer, caption, frame or separate sky.
 //
-// Photos are read entirely in the browser. Defaults live in ./assets/photos/test1..5;
-// uploads are decoded and sampled locally, and only sampled colours are retained.
+// Photos are read entirely in the browser from the five bundled assets under
+// ./assets/photos/test1..5; only sampled colours are retained.
 
 import * as THREE from 'three';
 
@@ -34,7 +34,6 @@ const DEFAULT_PHOTO_URLS = [
 ];
 
 const SLOT_COUNT = 5;
-const MAX_UPLOAD_SIDE = 1600;
 const SAMPLE_SIDE = 640;
 const GLOW_LONG_SIDE = 224;
 const GLOW_OPACITY = 0.82;
@@ -292,58 +291,6 @@ function loadUrlImage(url) {
   });
 }
 
-async function loadFileAsSource(file) {
-  if (typeof createImageBitmap === 'function') {
-    let bitmap = null;
-    try {
-      bitmap = await createImageBitmap(file);
-      const maxSide = Math.max(bitmap.width, bitmap.height);
-      const scale = Math.min(1, MAX_UPLOAD_SIDE / Math.max(1, maxSide));
-      if (scale < 0.999) {
-        try {
-          const resized = await createImageBitmap(bitmap, {
-            resizeWidth: Math.max(1, Math.round(bitmap.width * scale)),
-            resizeHeight: Math.max(1, Math.round(bitmap.height * scale)),
-            resizeQuality: 'high',
-          });
-          if (resized) {
-            bitmap.close?.();
-            bitmap = resized;
-          }
-        } catch {
-          // Keep the original bitmap if resizing options are unsupported.
-        }
-      }
-      return {
-        source: bitmap,
-        width: bitmap.width,
-        height: bitmap.height,
-        close: () => bitmap.close?.(),
-      };
-    } catch {
-      bitmap?.close?.();
-    }
-  }
-
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await loadUrlImage(url);
-    return {
-      source: img,
-      width: img.naturalWidth || img.width,
-      height: img.naturalHeight || img.height,
-      close: () => URL.revokeObjectURL(url),
-    };
-  } catch (err) {
-    URL.revokeObjectURL(url);
-    throw err;
-  }
-}
-
-function isImageFile(file) {
-  return !!file && (String(file.type || '').startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(file.name || ''));
-}
-
 export class PhotoFireworks {
   constructor({ isMobile = false } = {}) {
     this.isMobile = isMobile;
@@ -368,8 +315,6 @@ export class PhotoFireworks {
     this._releaseCenter = new THREE.Vector3();
     this._startWall = 0;
     this._blockingDeadline = 0;
-    this._usingCustom = false;
-    this._loadSeq = 0;
     this._resizeTimer = 0;
     this._photos = [];
     this._targets = [];
@@ -572,41 +517,6 @@ export class PhotoFireworks {
     document.body.classList.remove('photo-fireworks-mode');
   }
 
-  async replacePhotos(files) {
-    if (!this.enabled) return { ok: false, reason: 'unavailable' };
-    const provided = Array.from(files || []);
-    const picked = provided.filter(isImageFile).slice(0, SLOT_COUNT);
-    if (picked.length === 0) return { ok: false, reason: 'empty' };
-
-    const token = ++this._loadSeq;
-    const sources = await Promise.all(
-      picked.map(async (file) => {
-        try {
-          return await loadFileAsSource(file);
-        } catch {
-          return null;
-        }
-      })
-    );
-    if (token !== this._loadSeq) {
-      sources.forEach((s) => s?.close?.());
-      return { ok: false, reason: 'stale' };
-    }
-    const valid = sources.filter(Boolean);
-    if (valid.length === 0) {
-      return { ok: false, reason: 'read' };
-    }
-
-    this._applySources(valid);
-    valid.forEach((s) => s.close?.());
-    this._usingCustom = true;
-    return {
-      ok: true,
-      imported: valid.length,
-      provided: provided.length,
-    };
-  }
-
   debugState() {
     const active = this.activePhoto >= 0;
     const nowSec = performance.now() * 0.001;
@@ -633,7 +543,6 @@ export class PhotoFireworks {
           }
         : null,
       released: this._releaseFired,
-      custom: this._usingCustom,
       layout: this._layout
         ? {
             width: this._layout.width,
@@ -1346,7 +1255,6 @@ export class PhotoFireworks {
   // -------------------------------------------------------------------------
 
   async _loadDefaults() {
-    const token = ++this._loadSeq;
     const sources = await Promise.all(
       DEFAULT_PHOTO_URLS.map(async (url) => {
         try {
@@ -1367,11 +1275,8 @@ export class PhotoFireworks {
       console.warn('[photo-fireworks] No default photos could be loaded.');
       return;
     }
-    // If a user upload has already produced a newer set, leave it alone.
-    if (token !== this._loadSeq && this._photos.length > 0) return;
     this._applySources(valid);
     valid.forEach((s) => s.close?.());
-    this._usingCustom = false;
   }
 
   _applySources(sources) {

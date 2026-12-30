@@ -16,7 +16,7 @@ import { pickBeatForCue } from './beatSync.js';
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230c · dock shortcut hints; hide/pure mode removed');
+console.info('[2027 HiHi] build 20261230d · H triggers Crossing 2027; local photo replace removed');
 
 class FPVFireworksApp {
   constructor() {
@@ -258,8 +258,6 @@ class FPVFireworksApp {
       timelineXiaoyao: document.getElementById('timeline-xiaoyao'),
       btnSalvo: document.getElementById('btn-salvo'),
       btnCrossing2027: document.getElementById('btn-crossing2027'),
-      btnPhotos: document.getElementById('btn-photos'),
-      inpPhotos: document.getElementById('inp-photos'),
       btnGesture: document.getElementById('btn-gesture'),
       gesturePip: document.getElementById('gesture-pip'),
       gestureBadge: document.getElementById('gesture-badge'),
@@ -277,31 +275,14 @@ class FPVFireworksApp {
       this._showStatus('跨海齐射');
     });
 
-    // Bottom-right manual 跨越2027 trigger: the only way to replay the module
-    // after the single automatic first-lap embedding. Like 齐射 it yields while
-    // the photo fireworks own the sky. The module only plays inside 巡航, so the
-    // trigger switches to 巡航 when needed and replays it at the end of a lap.
+    // Bottom-right manual 跨越2027 trigger (also bound to H). It is the way to
+    // replay the module after the single automatic first-lap embedding. Like
+    // 齐射 it yields while the photo fireworks own the sky. The module only
+    // plays inside 巡航, so the trigger switches to 巡航 when needed and replays
+    // it at the end of a lap.
     this.el.btnCrossing2027.addEventListener('click', () => {
       if (this.photoFireworks.isBlocking) return;
       this._playCrossing2027();
-    });
-
-    this.el.btnPhotos.addEventListener('click', () => this.el.inpPhotos.click());
-    this.el.inpPhotos.addEventListener('change', async (e) => {
-      const files = e.target.files;
-      if (files && files.length > 0) {
-        const result = await this.photoFireworks.replacePhotos(files);
-        e.target.value = '';
-        if (!result.ok) {
-          this._showStatus('照片读取失败，请换几张图片试试');
-        } else if (result.imported < 5) {
-          this._showStatus(`已换成 ${result.imported} 张照片 · 将做成五枚照片烟花`);
-        } else if (result.provided > 5) {
-          this._showStatus('已换成前 5 张照片 · 仅本地读取');
-        } else {
-          this._showStatus(`已换成 ${result.imported} 张照片 · 仅本地读取`);
-        }
-      }
     });
 
     this.el.btnGesture.addEventListener('click', async () => {
@@ -375,6 +356,8 @@ class FPVFireworksApp {
   // sky and jump to the camera lead-in before module local 0 (numeral 5 lift-off).
   _playCrossing2027() {
     if (this.photoFireworks.isBlocking) return;
+    // H can be pressed while a look drag is still held; end it before jumping.
+    if (this._cancelLookDrag) this._cancelLookDrag();
     if (this.director.mode !== 'cruise') {
       this.director.setMode('cruise');
     }
@@ -609,6 +592,8 @@ class FPVFireworksApp {
         this._toggleTimeline();
       } else if (e.key === 'g' || e.key === 'G') {
         this.el.btnGesture.click();
+      } else if ((e.key === 'h' || e.key === 'H') && !e.repeat) {
+        this.el.btnCrossing2027.click();
       } else if (e.key === 'f' || e.key === 'F') {
         this.el.btnSalvo.click();
       }
@@ -969,7 +954,7 @@ class FPVFireworksApp {
     this.photoFireworks.update(this.camera, isXiaoyao);
 
     // Photo fireworks own all manual fire inputs from the first rocket's launch
-    // until the final image dissolves. "换照片" and the timeline tabs stay usable.
+    // until the final image dissolves. The timeline tabs stay usable.
     const photoBlocking = this.photoFireworks.isBlocking;
     document.body.classList.toggle('photo-fireworks-mode', photoBlocking);
     // On a mouse-equipped device the centre reticle is the cursor over the 3D

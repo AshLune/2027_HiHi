@@ -76,8 +76,8 @@ body.perf-tier-3 #gesture-guide {
   height: 100%;
   cursor: default;
 }
-/* Manual triggers (salvo + 跨越2027) step aside while the photo fireworks own the
-   sky. Timeline tabs (巡航 / 逍遥), 换照片 and photo input guards stay available;
+/* Manual triggers (salvo + 跨越2027, the latter also bound to H) step aside while
+   the photo fireworks own the sky. Timeline tabs (巡航 / 逍遥) stay available;
    switching the timeline from the top-right tabs still clears the photo sequence. */
 body.photo-fireworks-mode #btn-salvo,
 body.photo-fireworks-mode #btn-crossing2027 {
