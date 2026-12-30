@@ -249,6 +249,12 @@ export class FPVDroneDirector {
     this.spline = new THREE.CatmullRomCurve3(FPV_WAYPOINTS, true, 'centripetal', 0.45);
 
     this.mode = 'cruise';
+    // 跨越2027 is a time module any host can call. When 逍遥 invokes it, the
+    // module plays as an overlay owned by the director instead of switching the
+    // timeline: this flag runs the module clock, cues and camera while `mode`
+    // stays 'xiaoyao'. It ends automatically at the 65s wrap and hands the
+    // camera back to free flight.
+    this._moduleOverlay = false;
     // 跨越2027 embeds automatically exactly once per page load: at the end of
     // the first cruise lap. After that, only the manual button may arm it again
     // (for the current lap). Re-entering 巡航 must not re-arm the auto trigger.
@@ -403,6 +409,9 @@ export class FPVDroneDirector {
   setMode(newMode) {
     if (newMode === this.mode) return;
     this.mode = newMode;
+    // Leaving the host timeline aborts any 逍遥-owned module overlay. 巡航
+    // keeps its own embedded module through `_crossing2027Enabled` below.
+    this._moduleOverlay = false;
     // Only the page's first cruise lap auto-carries the module; once the single
     // automatic opportunity is consumed, re-entering 巡航 stays module-free.
     this._crossing2027Enabled = newMode === 'cruise' && this._crossing2027AutoPending;
@@ -440,22 +449,90 @@ export class FPVDroneDirector {
 
   // 巡航 advances the 65s show clock and fires choreographed cues; 逍遥 hands
   // the camera to free flight. 跨越2027 is not a mode: it is a module embedded in
-  // a cruise lap.
+  // a cruise lap OR invoked independently inside 逍遥 through the overlay below.
   _isShowMode() {
-    return this.mode === 'cruise';
+    return this.mode === 'cruise' || this._moduleOverlay;
   }
 
   // True when the current cruise lap carries the embedded 跨越2027 module: the
-  // page's first cruise lap (one automatic trigger) or a lap armed manually.
+  // page's first cruise lap (one automatic trigger) or a lap armed manually,
+  // and also while 逍遥 plays the module as its own overlay.
   isCrossing2027Lap() {
-    return this.mode === 'cruise' && this._crossing2027Enabled;
+    return this._moduleOverlay || (this.mode === 'cruise' && this._crossing2027Enabled);
   }
 
-  // Manual trigger only: let the current cruise lap carry the module. main.js
-  // switches to 巡航 if needed, clears the sky and jumps to the module's camera
-  // lead-in; the module then plays at the end of that same cruise lap.
+  // Manual trigger inside 巡航: let the current lap carry the module. main.js
+  // clears the sky and jumps to the module's camera lead-in; the module then
+  // plays at the end of that same lap. 逍遥 uses beginCrossing2027Overlay()
+  // instead and never changes the timeline.
   armCrossing2027() {
     this._crossing2027Enabled = true;
+  }
+
+  // True while 逍遥 is playing 跨越2027 as an independent module overlay. The
+  // timeline stays 'xiaoyao' during this whole call; main.js uses this to pause
+  // 逍遥's automatic beat fireworks without touching the mode or mouse lock.
+  isModuleOverlayActive() {
+    return this._moduleOverlay;
+  }
+
+  // Called by main.js when 跨越2027 is triggered inside 逍遥. Only the module
+  // clock/cues/camera are activated; `mode`, the timeline UI and the Pointer
+  // Lock capture stay exactly as they are. The caller then clears the sky and
+  // jumps to the module's lead-in. Returns false outside 逍遥 so 巡航 keeps its
+  // existing lap-embedded path.
+  beginCrossing2027Overlay() {
+    if (this.mode !== 'xiaoyao') return false;
+    this._moduleOverlay = true;
+    this._crossing2027Enabled = true;
+    this.manual2027Timer = 0;
+    this.finaleAnchor = null;
+    this.finaleBasis = null;
+    this.steerX = 0;
+    this.steerY = 0;
+    this.targetSteerX = 0;
+    this.targetSteerY = 0;
+    this.lookYawOffset = 0;
+    this.lookPitchOffset = 0;
+    this.targetLookYawOffset = 0;
+    this.targetLookPitchOffset = 0;
+    this.lookBlend = 1;
+    return true;
+  }
+
+  // End of a 逍遥-hosted module overlay: the clock wraps at 65s. Drop module
+  // camera state and hand the module's final camera pose back to the free-flight
+  // rig. `freeSpeed` is kept; the mouse heading targets are re-aligned to the
+  // camera so accumulated pointer movement during the module cannot cause a
+  // snap on the first free-flight frame.
+  _finishCrossing2027Overlay() {
+    this._moduleOverlay = false;
+    this._crossing2027Enabled = false;
+    this._resetFinaleBeatPlan();
+    this.manual2027Timer = 0;
+    this.finaleAnchor = null;
+    this.finaleBasis = null;
+    this.steerX = 0;
+    this.steerY = 0;
+    this.targetSteerX = 0;
+    this.targetSteerY = 0;
+    this.lookYawOffset = 0;
+    this.lookPitchOffset = 0;
+    this.targetLookYawOffset = 0;
+    this.targetLookPitchOffset = 0;
+    this.lookBlend = 1;
+
+    const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
+    this.freeYaw = euler.y;
+    this.freePitch = THREE.MathUtils.clamp(euler.x, -FREE_PITCH_LIMIT, FREE_PITCH_LIMIT);
+    this.freeYawTarget = this.freeYaw;
+    this.freePitchTarget = this.freePitch;
+    this._prevFreeYaw = this.freeYaw;
+    this.curRoll = euler.z;
+    this.curPos.copy(this.camera.position);
+    this.curFov = this.camera.fov;
+    this.keyYawSmooth = 0;
+    this.keyThrottleSmooth = 0;
   }
 
   // True until the single automatic first-lap embedding has been consumed (or
@@ -465,8 +542,9 @@ export class FPVDroneDirector {
   }
 
   // Module-local clock: 0 at the countdown "5" lift-off. Negative values are the
-  // cruise camera hand-over pre-roll before local 0. Null when this lap has no
-  // module plan (after the single auto trigger, later laps, or 逍遥).
+  // camera hand-over pre-roll before local 0. Null when this lap has no module
+  // plan (after the single auto trigger, later laps, or 逍遥 without an active
+  // module overlay).
   getCrossing2027Time() {
     if (!this.isCrossing2027Lap() || !this._finalePlanReady) return null;
     return this.loopTime - (CROSSING_2027_START + this._finaleShift);
@@ -1096,6 +1174,9 @@ export class FPVDroneDirector {
         // cruise laps keep the same 65s loop but never auto-play the module.
         this._crossing2027Enabled = false;
         this._crossing2027AutoPending = false;
+        // 逍遥-hosted module overlay: the module END is the end of this wrap.
+        // Hand the camera back to free flight before the camera branch below.
+        if (this._moduleOverlay) this._finishCrossing2027Overlay();
       }
       if (this.isCrossing2027Lap() && !this._finalePlanReady && this.loopTime >= FINALE_PLAN_START) {
         this._prepareFinaleBeatPlan();
@@ -1127,7 +1208,7 @@ export class FPVDroneDirector {
       : 0;
     const shakeRoll = shakeAmp > 0.0005 ? Math.sin(elapsed * 37.0) * shakeAmp * 0.012 : 0;
 
-    if (this.mode === 'xiaoyao') {
+    if (this.mode === 'xiaoyao' && !this._moduleOverlay) {
       const prevFreeYaw = this._prevFreeYaw;
       const keyYawTarget = (this.keys.a ? 1 : 0) - (this.keys.d ? 1 : 0);
       const throttleTarget = (this.keys.w ? 1 : 0) - (this.keys.s ? 1 : 0);

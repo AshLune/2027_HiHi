@@ -30,7 +30,7 @@ const roundBeatSec = (v) => Math.round(v * 1000) / 1000;
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230x · 逍遥 mouse look: full-direction view (yaw 360°, pitch to ±89°); sensitivity/W speed unchanged');
+console.info('[2027 HiHi] build 20261230y · 跨越2027 module can be invoked inside 逍遥 without switching timelines; mode/UI/Pointer Lock stay, auto beat fireworks pause during the module');
 
 class FPVFireworksApp {
   constructor() {
@@ -266,9 +266,9 @@ class FPVFireworksApp {
 
     // Bottom-right manual 跨越2027 trigger (also bound to G). It is the way to
     // replay the module after the single automatic first-lap embedding. Like
-    // 齐射 it yields while the photo fireworks own the sky. The module only
-    // plays inside 巡航, so the trigger switches to 巡航 when needed and replays
-    // it at the end of a lap.
+    // 齐射 it yields while the photo fireworks own the sky. 跨越2027 is a time
+    // module, not a timeline: in 巡航 it is embedded at the end of the lap; in
+    // 逍遥 it is invoked independently without switching timelines.
     this.el.btnCrossing2027.addEventListener('click', () => {
       if (this.photoFireworks.isBlocking) return;
       this._playCrossing2027();
@@ -347,18 +347,26 @@ class FPVFireworksApp {
     this._syncTimelineUI();
   }
 
-  // 跨越2027 is a module embedded at the end of a cruise lap, not its own
-  // timeline. Manual trigger: switch to 巡航 if needed, arm this lap, clear the
-  // sky and jump to the camera lead-in before module local 0 (numeral 5 lift-off).
+  // 跨越2027 is a time module, not its own timeline. Manual trigger in 巡航 keeps
+  // the existing lap-embedded path (arm this lap, clear the sky and jump to the
+  // camera lead-in). In 逍遥 the module plays independently on its own overlay:
+  // the timeline stays 逍遥, the mode window highlight and the Pointer Lock
+  // capture are untouched, and the module hands the camera back to free flight
+  // when it wraps. A second trigger during the module is ignored.
   _playCrossing2027() {
     if (this.photoFireworks.isBlocking) return;
+    if (this.director.isModuleOverlayActive()) return;
     // G can be pressed while a look drag is still held; end it before jumping.
     if (this._cancelLookDrag) this._cancelLookDrag();
-    if (this.director.mode !== 'cruise') {
-      this.director.setMode('cruise');
+    if (this.director.mode === 'xiaoyao') {
+      // Independent module invocation inside 逍遥: keep the mode, UI and mouse
+      // capture. Only the module clock/cues/camera are enabled.
+      this.director.beginCrossing2027Overlay();
+    } else {
+      if (this.director.mode !== 'cruise') this.director.setMode('cruise');
+      this._exitFreeMouseLock();
+      this.director.armCrossing2027();
     }
-    this._exitFreeMouseLock();
-    this.director.armCrossing2027();
     this.photoFireworks.reset();
     this._photoBurstHistory.length = 0;
     this.pyro.clear();
@@ -494,7 +502,9 @@ class FPVFireworksApp {
   // while the audio clock is actually playing; escaping the mode, pausing the
   // BGM, or a hidden tab clears the edge tracker and never bursts past beats.
   _updateXiaoyaoBeatFireworks() {
-    if (this.director.mode !== 'xiaoyao') {
+    // 逍遥's automatic beat fireworks pause while it hosts the 跨越2027 module
+    // overlay, then resume on the next strong beat after the module wraps.
+    if (this.director.mode !== 'xiaoyao' || this.director.isModuleOverlayActive()) {
       this._xyBeatLastAudio = null;
       return;
     }
@@ -962,6 +972,7 @@ class FPVFireworksApp {
           return t === null ? null : Math.round(t * 100) / 100;
         })(),
         loopTime: Math.round(this.director.loopTime * 100) / 100,
+        moduleOverlay: this.director.isModuleOverlayActive(),
         explosionShake: Math.round(this.director.explosionShake * 1000) / 1000,
         photoFireworksActive: this.photoFireworks.isActive,
         photoFireworksBlocking: this.photoFireworks.isBlocking,

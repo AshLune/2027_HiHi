@@ -2,9 +2,11 @@
 //
 // Module local time 0 is the instant the countdown rocket "5" lifts off. The
 // module owns only the 5 → 4 → 3 → 2 → 1 numerals and `2027` (four light beams
-// → bold 2027 → golden Shaku-dama → closing punch). It is embedded at the end
-// of 巡航's first lap only; the bottom-right trigger replays it at that same
-// embedded position. Nothing here is a separate selectable timeline.
+// → bold 2027 → golden Shaku-dama → closing punch). 巡航 embeds it at the end of
+// its first lap; the bottom-right trigger / G replays it at that same embedded
+// position. 逍遥 can also invoke this module independently without switching
+// timelines, and returns to free flight when the module ends. Nothing here is a
+// separate selectable timeline.
 //
 // The times below are nominal 65s cruise-loop seconds before the shared BGM beat
 // shift. The beat plan moves the whole module (including local 0) by -0.45 to
