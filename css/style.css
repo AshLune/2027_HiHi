@@ -97,9 +97,9 @@ body.photo-fireworks-mode #btn-crossing2027 {
    look; in 逍遥 moving the mouse steers the flight. Moving onto a HUD control
    reveals that control's cursor and hides the reticle, so timeline tabs and
    buttons stay directly clickable. The mouse is never locked. Cruise never
-   shows a mouse-following crosshair cursor; only the photo sequence hides the
-   reticle (falling back to a normal arrow), while the countdown/2027 camera
-   lock keeps it fixed at the centre just like the rest of cruise. */
+   shows a mouse-following crosshair cursor: the fixed centre reticle is the
+   pointer through normal cruise, the photo sequence and the countdown/2027
+   camera lock alike. */
 #look-crosshair {
   position: fixed;
   left: 50%;
@@ -146,18 +146,18 @@ body.photo-fireworks-mode #btn-crossing2027 {
     var(--look-ink) 64% 100%
   );
 }
-body.look-cruise:not(.look-reticle-hidden):not(.look-ui-hover) #look-crosshair,
-body.look-xiaoyao:not(.look-reticle-hidden):not(.look-ui-hover) #look-crosshair {
+body.look-cruise:not(.look-ui-hover) #look-crosshair,
+body.look-xiaoyao:not(.look-ui-hover) #look-crosshair {
   opacity: 0.92;
 }
-/* Cruise: never use the mouse-following crosshair cursor. While the fixed
-   centre reticle is visible it replaces the OS cursor; when the photo sequence
-   hides the reticle, show a normal arrow rather than a crosshair. */
+/* Cruise: never use the mouse-following crosshair cursor. The fixed centre
+   reticle replaces the OS cursor in every cruise phase (photo fireworks and
+   the countdown/2027 lock included). */
 body.timeline-cruise #stage canvas {
   cursor: default;
 }
-body.timeline-cruise.look-cruise:not(.look-reticle-hidden):not(.look-ui-hover) #stage canvas,
-body.look-xiaoyao:not(.look-reticle-hidden):not(.look-ui-hover) #stage canvas {
+body.timeline-cruise.look-cruise:not(.look-ui-hover) #stage canvas,
+body.look-xiaoyao:not(.look-ui-hover) #stage canvas {
   cursor: none;
 }
 

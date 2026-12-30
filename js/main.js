@@ -29,7 +29,7 @@ const roundBeatSec = (v) => Math.round(v * 1000) / 1000;
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230r · cruise: fixed centre reticle only, no mouse-following crosshair; countdown/2027 keeps the same fixed centre reticle');
+console.info('[2027 HiHi] build 20261230s · photo fireworks: fixed centre reticle + hidden cursor + drag-look like cruise; countdown/2027 camera lock unchanged');
 
 class FPVFireworksApp {
   constructor() {
@@ -614,11 +614,8 @@ class FPVFireworksApp {
     window.addEventListener('pointermove', (e) => {
       hoverX = e.clientX;
       hoverY = e.clientY;
-      if (this.photoFireworks.isBlocking) {
-        cancelLookDrag();
-        document.body.classList.toggle('look-ui-hover', e.target !== dom);
-        return;
-      }
+      // Photo fireworks allow the cruise look drag; only firing inputs and the
+      // HUD buttons yield while isBlocking is true.
       if (isXiaoyaoLocked()) {
         // 逍遥 relative mouse look: movement changes the flight heading directly
         // and the heading holds when the mouse stops. The reticle stays centred.
@@ -633,8 +630,8 @@ class FPVFireworksApp {
         lastY = e.clientY;
         if (px === 0 && py === 0) return;
         dragMoved += Math.hypot(px, py);
-        // Photo fireworks / the countdown & 2027 camera lock own the frame:
-        // a drag there must not rotate the view.
+        // The countdown & 2027 camera lock own the frame: a drag there must not
+        // rotate the view. Photo fireworks keep the cruise look drag.
         if (!lookActive) return;
         this.director.addLookAroundDelta(px / window.innerWidth, py / window.innerHeight);
         return;
@@ -656,7 +653,11 @@ class FPVFireworksApp {
     });
 
     dom.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || this.photoFireworks.isBlocking) return;
+      // Photo fireworks still allow the cruise look drag (the photo sequence
+      // owns firing inputs, not camera looking); firing is stopped in
+      // finishDrag while isBlocking is true. The countdown/2027 camera lock
+      // still disables drag look via look-suppressed below.
+      if (e.button !== 0) return;
       if (
         this.director.mode === 'xiaoyao' &&
         this._lookPointerFine &&
@@ -697,15 +698,14 @@ class FPVFireworksApp {
       if (!allowFire || this.photoFireworks.isBlocking) return;
       // Clean click launches a rising waterline firework. In 巡航 / 逍遥 with
       // the centred reticle (fine mouse) the aim is the centre of the frame;
-      // touch keeps the actual click/tap position. Only the photo sequence
-      // hides the reticle (and blocks input) — the countdown/2027 camera lock
-      // keeps it at the centre like the rest of cruise.
+      // touch keeps the actual click/tap position. The photo sequence blocks
+      // firing above, while the countdown/2027 camera lock keeps the reticle
+      // at the centre like the rest of cruise.
       if (dragMoved < 8) {
         const centerAim =
           (cruise || this.director.mode === 'xiaoyao') &&
           pointerType === 'mouse' &&
-          this._lookPointerFine &&
-          !document.body.classList.contains('look-reticle-hidden');
+          this._lookPointerFine;
         let nx;
         let ny;
         if (centerAim) {
@@ -1036,7 +1036,8 @@ class FPVFireworksApp {
     this.photoFireworks.update(this.camera, isXiaoyao);
 
     // Photo fireworks own all manual fire inputs from the first rocket's launch
-    // until the final image dissolves. Shift timeline switching stays usable.
+    // until the final image dissolves. Shift timeline switching and the cruise
+    // look drag stay usable, with the same centre reticle as the rest of cruise.
     const photoBlocking = this.photoFireworks.isBlocking;
     document.body.classList.toggle('photo-fireworks-mode', photoBlocking);
     // Centre reticle: fine pointers hide the OS cursor over the stage and drag
@@ -1044,9 +1045,8 @@ class FPVFireworksApp {
     // normal cursor. In 逍遥 the reticle is shown while its Pointer Lock
     // capture is active (Esc releases the cursor for HUD clicks). Cruise never
     // uses a mouse-following crosshair cursor: the fixed centre reticle is the
-    // pointer, and the photo sequence temporarily hides it in favour of a
-    // normal arrow. The countdown/2027 camera lock keeps the reticle fixed at
-    // the centre, same as the rest of cruise.
+    // pointer throughout normal cruise, the photo sequence and the
+    // countdown/2027 camera lock alike.
     const lookCruise = this.director.mode === 'cruise' && this._lookPointerFine;
     const lookXiaoyao =
       this.director.mode === 'xiaoyao' &&
@@ -1054,22 +1054,20 @@ class FPVFireworksApp {
       document.pointerLockElement === this.renderer.domElement;
     document.body.classList.toggle('look-cruise', lookCruise);
     document.body.classList.toggle('look-xiaoyao', lookXiaoyao);
-    // Only the photo sequence hides the reticle. The finale/countdown camera
-    // lock keeps the reticle visible at the centre; it only makes drag look
-    // yield to the authored framing.
+    // The centre reticle stays visible in every cruise phase (including the
+    // photo sequence) and during the countdown/2027 camera lock. Only the
+    // camera lock makes drag look yield to the authored framing.
     const wasLookSuppressed = document.body.classList.contains('look-suppressed');
-    const reticleHidden = photoBlocking;
-    document.body.classList.toggle('look-reticle-hidden', reticleHidden);
     const cameraLocked =
       this.director.mode === 'cruise' && this.director.lookBlend < 0.25;
-    const lookSuppressed = photoBlocking || cameraLocked;
+    const lookSuppressed = cameraLocked;
     document.body.classList.toggle('look-suppressed', lookSuppressed);
-    // If a look drag is still held when the photo sequence or the countdown
-    // camera lock takes over, end that drag and drop the look target so it
-    // cannot resume or leak into the author's locked framing. Only cancel on
-    // the transition: a fresh click begun while the camera is locked must
-    // survive to pointerup so it can still fire one shell from the fixed
-    // centre reticle (lookActive is already false for it).
+    // If a look drag is still held when the countdown/2027 camera lock takes
+    // over, end that drag and drop the look target so it cannot resume or leak
+    // into the author's locked framing. Only cancel on the transition: a fresh
+    // click begun while the camera is locked must survive to pointerup so it
+    // can still fire one shell from the fixed centre reticle (lookActive is
+    // already false for it). Photo fireworks deliberately keep drag look.
     if (lookSuppressed && !wasLookSuppressed && this._cancelLookDrag) {
       this._cancelLookDrag();
     }
