@@ -30,7 +30,7 @@ const roundBeatSec = (v) => Math.round(v * 1000) / 1000;
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230z5 · 逍遥 release restores the ordinary arrow cursor; captured state keeps the centre reticle');
+console.info('[2027 HiHi] build 20261230z6 · bottom-right button renamed from 齐射 to 跨海齐射; F shortcut and behavior unchanged');
 
 class FPVFireworksApp {
   constructor() {
@@ -267,7 +267,7 @@ class FPVFireworksApp {
 
     // Bottom-right manual 跨越2027 trigger (also bound to G). It is the way to
     // replay the module after the single automatic first-lap embedding. Like
-    // 齐射 it yields while the photo fireworks own the sky. 跨越2027 is a time
+    // 跨海齐射 it yields while the photo fireworks own the sky. 跨越2027 is a time
     // module, not a timeline: in 巡航 it is embedded at the end of the lap; in
     // 逍遥 it is invoked independently without switching timelines.
     this.el.btnCrossing2027.addEventListener('click', () => {
