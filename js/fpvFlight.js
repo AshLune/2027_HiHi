@@ -224,6 +224,14 @@ const FREE_FLIGHT_RADIUS = 1100;
 const FREE_FLIGHT_Y_MIN = -120;
 const FREE_FLIGHT_Y_MAX = 900;
 
+// 逍遥 forward speed (units/s). 46 is the original free-flight speed; W climbs
+// smoothly to the old boost cap (96) and S settles at the old brake floor (8).
+// W/S are rate-based throttle inputs; releasing them holds the reached speed.
+const FREE_SPEED_BASE = 46;
+const FREE_SPEED_MIN = 8;
+const FREE_SPEED_MAX = 96;
+const FREE_SPEED_ACCEL = 30;
+
 function isFinaleBeatGroupCue(c) {
   return !!(c.countdownDigit || c.launch4Beams2027 || c.punchOnly2027 || c.finaleShaku);
 }
@@ -262,7 +270,7 @@ export class FPVDroneDirector {
 
     this.freeYaw = 0;
     this.freePitch = 0.12;
-    this.freeSpeed = 44;
+    this.freeSpeed = FREE_SPEED_BASE;
     // Pointer Lock look (逍遥): accumulated mouse targets that the view eases
     // toward, and the previous yaw used to derive the banking roll. Targets are
     // (re)initialised in setMode so a mode switch never carries a stale heading.
@@ -270,10 +278,12 @@ export class FPVDroneDirector {
     this.freePitchTarget = 0.12;
     this._prevFreeYaw = 0;
     this.keys = { w: false, s: false, a: false, d: false };
-    // Smoothed WASD steer input (a/d yaw, w/s pitch) so key presses ramp the
-    // yaw / pitch rate instead of stepping it instantly.
+    // Smoothed A/D yaw input (same follow rate as look). W/S are the forward
+    // speed throttle instead of steering: holding W climbs toward
+    // FREE_SPEED_MAX, holding S settles at FREE_SPEED_MIN, and releasing holds
+    // the reached speed. Pitch stays on mouse / touch input.
     this.keyYawSmooth = 0;
-    this.keyPitchSmooth = 0;
+    this.keyThrottleSmooth = 0;
 
     // Only actual firework detonations add to this; it drives a light one-shot
     // camera jolt and is always zero while merely flying.
@@ -400,7 +410,8 @@ export class FPVDroneDirector {
       this.freePitchTarget = this.freePitch;
       this._prevFreeYaw = this.freeYaw;
       this.keyYawSmooth = 0;
-      this.keyPitchSmooth = 0;
+      this.keyThrottleSmooth = 0;
+      this.freeSpeed = FREE_SPEED_BASE;
       this.curPos.copy(this.camera.position);
       this.finaleAnchor = null;
       this.finaleBasis = null;
@@ -1110,17 +1121,17 @@ export class FPVDroneDirector {
     if (this.mode === 'xiaoyao') {
       const prevFreeYaw = this._prevFreeYaw;
       const keyYawTarget = (this.keys.a ? 1 : 0) - (this.keys.d ? 1 : 0);
-      const keyPitchTarget = (this.keys.w ? 1 : 0) - (this.keys.s ? 1 : 0);
-      // WASD is a step input; filter it at the same follow rate as the mouse
-      // look so keyboard turns ease in and out instead of changing angular
-      // velocity abruptly. Steady-state turn rate is unchanged.
+      const throttleTarget = (this.keys.w ? 1 : 0) - (this.keys.s ? 1 : 0);
+      // A/D yaw keys are filtered at the same follow rate as the mouse look so
+      // keyboard turns ease in and out instead of changing angular velocity
+      // abruptly. Steady-state turn rate is unchanged. W/S drive the forward
+      // speed throttle below instead of pitch.
       const keyEase = 1 - Math.exp(-dt * VIEW_FOLLOW_RATE);
       this.keyYawSmooth += (keyYawTarget - this.keyYawSmooth) * keyEase;
-      this.keyPitchSmooth += (keyPitchTarget - this.keyPitchSmooth) * keyEase;
       const yawInput = THREE.MathUtils.clamp(-this.steerX * 1.15 + this.keyYawSmooth * 0.9, -1.2, 1.2);
-      const pitchInput = THREE.MathUtils.clamp(this.steerY * 0.95 + this.keyPitchSmooth * 0.85, -1.0, 1.0);
+      const pitchInput = THREE.MathUtils.clamp(this.steerY * 0.95, -1.0, 1.0);
 
-      // Rate-based steering: smoothed WASD input / touch pointer steering.
+      // Rate-based steering: smoothed A/D input / touch pointer steering.
       const steerYaw = yawInput * 1.35 * dt;
       const steerPitch = pitchInput * 0.95 * dt;
       this.freeYaw += steerYaw;
@@ -1148,8 +1159,17 @@ export class FPVDroneDirector {
       const yawRate = dt > 1e-6 ? (this.freeYaw - prevFreeYaw) / dt : 0;
       this._prevFreeYaw = this.freeYaw;
 
-      const targetSpd = 46;
-      this.freeSpeed = THREE.MathUtils.lerp(this.freeSpeed, targetSpd, Math.min(1, dt * 4.5));
+      // W/S forward-speed throttle. The speed integrates a smoothed +/-1 input
+      // so press/release eases in; W stops at FREE_SPEED_MAX and S stops at
+      // FREE_SPEED_MIN (the clamp makes both caps hold exactly). Releasing the
+      // keys leaves the current speed unchanged.
+      const throttleEase = 1 - Math.exp(-dt * VIEW_FOLLOW_RATE);
+      this.keyThrottleSmooth += (throttleTarget - this.keyThrottleSmooth) * throttleEase;
+      this.freeSpeed = THREE.MathUtils.clamp(
+        this.freeSpeed + this.keyThrottleSmooth * FREE_SPEED_ACCEL * dt,
+        FREE_SPEED_MIN,
+        FREE_SPEED_MAX,
+      );
 
       const targetRoll = THREE.MathUtils.clamp(yawRate * 0.3333, -0.55, 0.55) + shakeRoll;
       const rollEase = 1 - Math.exp(-dt * ROLL_FOLLOW_RATE);
