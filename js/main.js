@@ -16,7 +16,7 @@ import { pickBeatForCue } from './beatSync.js';
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230 · cruise reticle, mouse never locked');
+console.info('[2027 HiHi] build 20261230b · inline shortcut hints on dock buttons');
 
 class FPVFireworksApp {
   constructor() {
