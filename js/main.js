@@ -16,7 +16,7 @@ import { pickBeatForCue } from './beatSync.js';
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230g · Space and manual slow-motion removed; G Crossing 2027; H gestures; Shift timelines');
+console.info('[2027 HiHi] build 20261230h · mode window restored (click or Shift); Space and manual slow-mo removed');
 
 class FPVFireworksApp {
   constructor() {
@@ -251,6 +251,8 @@ class FPVFireworksApp {
   _initUI() {
     this.el = {
       timelinePulse: document.getElementById('timeline-pulse'),
+      timelineCruise: document.getElementById('timeline-cruise'),
+      timelineXiaoyao: document.getElementById('timeline-xiaoyao'),
       btnSalvo: document.getElementById('btn-salvo'),
       btnCrossing2027: document.getElementById('btn-crossing2027'),
       btnGesture: document.getElementById('btn-gesture'),
@@ -258,6 +260,10 @@ class FPVFireworksApp {
       gestureBadge: document.getElementById('gesture-badge'),
       statusToast: document.getElementById('status-toast'),
     };
+
+    this.el.timelineCruise.addEventListener('click', () => this._setTimeline('cruise'));
+    this.el.timelineXiaoyao.addEventListener('click', () => this._setTimeline('xiaoyao'));
+    this._syncTimelineUI();
 
     this._warmTimelinePulse();
 
@@ -314,7 +320,8 @@ class FPVFireworksApp {
   }
 
   _toggleTimeline() {
-    // Shift toggles the two timelines. 跨越2027 is a module, not a timeline.
+    // Shift toggles the two timelines; the top-right mode window calls
+    // _setTimeline directly. 跨越2027 is a module, not a timeline.
     this._setTimeline(this.director.mode === 'cruise' ? 'xiaoyao' : 'cruise');
   }
 
@@ -339,6 +346,8 @@ class FPVFireworksApp {
       this.director.jumpTo(0);
       this.director.seedOpeningVolley();
     }
+
+    this._syncTimelineUI();
   }
 
   // 跨越2027 is a module embedded at the end of a cruise lap, not its own
@@ -357,6 +366,17 @@ class FPVFireworksApp {
     this.pyro.clear();
     this.director.jumpTo(CROSSING_2027_LEAD_IN);
     this._forceReflect = true;
+    this._syncTimelineUI();
+  }
+
+  _syncTimelineUI() {
+    const mode = this.director.mode;
+    const setActive = (btn, on) => {
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', String(on));
+    };
+    setActive(this.el.timelineCruise, mode === 'cruise');
+    setActive(this.el.timelineXiaoyao, mode === 'xiaoyao');
   }
 
   async _startMusicOnEntry() {
