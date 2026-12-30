@@ -30,7 +30,7 @@ const roundBeatSec = (v) => Math.round(v * 1000) / 1000;
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230l · 逍遥 captures the mouse for relative steering (Esc releases); beat fireworks kept');
+console.info('[2027 HiHi] build 20261230m · 逍遥 pointer-lock look banks and eases like the FPV flight camera; capture, beat fireworks kept');
 
 class FPVFireworksApp {
   constructor() {
@@ -963,6 +963,8 @@ class FPVFireworksApp {
         yaw: Math.round(this.director.freeYaw * 10000) / 10000,
         pitch: Math.round(this.director.freePitch * 10000) / 10000,
         roll: Math.round(this.director.curRoll * 10000) / 10000,
+        targetYaw: Math.round(this.director.freeYawTarget * 10000) / 10000,
+        targetPitch: Math.round(this.director.freePitchTarget * 10000) / 10000,
       }),
       stats: () => ({
         gpu: this._gpuName,

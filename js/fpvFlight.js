@@ -238,6 +238,12 @@ export class FPVDroneDirector {
     this.freeYaw = 0;
     this.freePitch = 0.12;
     this.freeSpeed = 44;
+    // Pointer Lock look (逍遥): accumulated mouse targets that the view eases
+    // toward, and the previous yaw used to derive the banking roll. Targets are
+    // (re)initialised in setMode so a mode switch never carries a stale heading.
+    this.freeYawTarget = 0;
+    this.freePitchTarget = 0.12;
+    this._prevFreeYaw = 0;
     this.keys = { w: false, s: false, a: false, d: false };
 
     // Only actual firework detonations add to this; it drives a light one-shot
@@ -361,6 +367,9 @@ export class FPVDroneDirector {
       const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
       this.freeYaw = euler.y;
       this.freePitch = THREE.MathUtils.clamp(euler.x, -0.75, 0.75);
+      this.freeYawTarget = this.freeYaw;
+      this.freePitchTarget = this.freePitch;
+      this._prevFreeYaw = this.freeYaw;
       this.curPos.copy(this.camera.position);
       this.finaleAnchor = null;
       this.finaleBasis = null;
@@ -437,12 +446,15 @@ export class FPVDroneDirector {
     this.targetSteerY = THREE.MathUtils.clamp(ny, -1, 1);
   }
 
-  // 逍遥 Pointer Lock mouse look: relative mouse movement changes the flight
-  // heading directly (right / up on screen turns / pitches right / up). The
-  // heading holds when the mouse stops because this leaves no residual steer.
+  // 逍遥 Pointer Lock mouse look: relative mouse movement accumulates into the
+  // desired flight heading (right / up on screen turns / pitches right / up).
+  // The xiaoyao update eases the view toward this target at cruise drag-look's
+  // 6.5/s follow rate and derives the banking roll from the resulting yaw rate,
+  // so the FPV camera banks and cushions turns the way it did before Pointer
+  // Lock. When the mouse stops the target stops changing and the heading holds.
   addFreeLookDelta(dx, dy) {
-    this.freeYaw -= dx * 0.0024;
-    this.freePitch = THREE.MathUtils.clamp(this.freePitch - dy * 0.002, -0.78, 0.78);
+    this.freeYawTarget -= dx * 0.0024;
+    this.freePitchTarget = THREE.MathUtils.clamp(this.freePitchTarget - dy * 0.002, -0.78, 0.78);
   }
 
   addLookAroundDelta(dx, dy) {
@@ -1093,18 +1105,44 @@ export class FPVDroneDirector {
     const shakeRoll = shakeAmp > 0.0005 ? Math.sin(elapsed * 37.0) * shakeAmp * 0.012 : 0;
 
     if (this.mode === 'xiaoyao') {
+      const prevFreeYaw = this._prevFreeYaw;
       const keyYaw = (this.keys.a ? 1 : 0) - (this.keys.d ? 1 : 0);
       const keyPitch = (this.keys.w ? 1 : 0) - (this.keys.s ? 1 : 0);
       const yawInput = THREE.MathUtils.clamp(-this.steerX * 1.15 + keyYaw * 0.9, -1.2, 1.2);
       const pitchInput = THREE.MathUtils.clamp(this.steerY * 0.95 + keyPitch * 0.85, -1.0, 1.0);
 
-      this.freeYaw += yawInput * 1.35 * dt;
-      this.freePitch = THREE.MathUtils.clamp(this.freePitch + pitchInput * 0.95 * dt, -0.78, 0.78);
+      // Original rate-based steering: keyboard turn / touch pointer position.
+      const steerYaw = yawInput * 1.35 * dt;
+      const steerPitch = pitchInput * 0.95 * dt;
+      this.freeYaw += steerYaw;
+      this.freePitch = THREE.MathUtils.clamp(this.freePitch + steerPitch, -0.78, 0.78);
+      // Keep the eased Pointer Lock target in step with that steering; only
+      // relative mouse movement changes the target separately (addFreeLookDelta).
+      this.freeYawTarget += steerYaw;
+      this.freePitchTarget = THREE.MathUtils.clamp(this.freePitchTarget + steerPitch, -0.78, 0.78);
+
+      // Pointer Lock relative look: ease toward the accumulated mouse target at
+      // the same 6.5/s follow rate cruise uses for its drag-look offset, so the
+      // view turns with the cushioned FPV feel instead of snapping.
+      const lookEase = Math.min(1, dt * 6.5);
+      this.freeYaw += (this.freeYawTarget - this.freeYaw) * lookEase;
+      this.freePitch = THREE.MathUtils.clamp(
+        this.freePitch + (this.freePitchTarget - this.freePitch) * lookEase,
+        -0.78,
+        0.78,
+      );
+
+      // Banking roll from the actual yaw rate. The original steer law was
+      // roll = yawInput * 0.45 with yawRate = yawInput * 1.35, i.e.
+      // roll = yawRate * 0.333; using the measured yaw rate keeps that exact
+      // behaviour for keys / touch and extends the same bank to Pointer Lock.
+      const yawRate = dt > 1e-6 ? (this.freeYaw - prevFreeYaw) / dt : 0;
+      this._prevFreeYaw = this.freeYaw;
 
       const targetSpd = turbo ? 96 : 46;
       this.freeSpeed = THREE.MathUtils.lerp(this.freeSpeed, targetSpd, Math.min(1, dt * 4.5));
 
-      const targetRoll = THREE.MathUtils.clamp(yawInput * 0.45, -0.55, 0.55) + shakeRoll;
+      const targetRoll = THREE.MathUtils.clamp(yawRate * 0.3333, -0.55, 0.55) + shakeRoll;
       this.curRoll = THREE.MathUtils.lerp(this.curRoll, targetRoll, Math.min(1, dt * 6.0));
 
       const euler = new THREE.Euler(this.freePitch, this.freeYaw, this.curRoll, 'YXZ');
