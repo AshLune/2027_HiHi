@@ -30,7 +30,7 @@ const roundBeatSec = (v) => Math.round(v * 1000) / 1000;
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230z · Pointer Lock in both timelines: 巡航 captures the mouse too, Esc releases, click the stage to recapture, bottom capture hint added');
+console.info('[2027 HiHi] build 20261230z2 · 巡航 release restores the normal cursor and hides the centre reticle; capture and release hints show on every pointer-lock transition in both timelines');
 
 class FPVFireworksApp {
   constructor() {
@@ -49,9 +49,6 @@ class FPVFireworksApp {
     this._xyBeatHistory = [];
     this._xyVolleySeq = 0;
     this._manualShotHistory = [];
-    // One first-capture hint per timeline: starting in 巡航 must not consume the
-    // 逍遥 hint that help explains its different relative-mouse steering.
-    this._lockHintShown = { cruise: false, xiaoyao: false };
     this._musicStartAligned = false;
     this._lookPointerFine =
       typeof window.matchMedia === 'function'
@@ -613,14 +610,14 @@ class FPVFireworksApp {
       const locked = document.pointerLockElement === dom;
       if (locked) {
         document.body.classList.remove('look-ui-hover');
-        if (!this._lockHintShown[this.director.mode]) {
-          this._lockHintShown[this.director.mode] = true;
-          this._showStatus(
-            this.director.mode === 'cruise'
-              ? '鼠标已捕获 · 按住左键拖动环视 · 按 Esc 释放'
-              : '鼠标已捕获 · 移动鼠标控制方向 · 按 Esc 释放'
-          );
-        }
+        // Both timelines show a hint on every capture and on every release,
+        // not just the first capture. Recapturing after Esc re-explains the
+        // active mode's controls.
+        this._showStatus(
+          this.director.mode === 'cruise'
+            ? '鼠标已捕获 · 按住左键拖动环视 · 按 Esc 释放'
+            : '鼠标已捕获 · 移动鼠标控制方向 · 按 Esc 释放'
+        );
       } else if (wasPointerLocked) {
         // Esc ended the capture: drop a look drag that was still held so it
         // cannot rotate the camera after the cursor is free again.
@@ -1091,22 +1088,26 @@ class FPVFireworksApp {
     const photoBlocking = this.photoFireworks.isBlocking;
     document.body.classList.toggle('photo-fireworks-mode', photoBlocking);
     // Centre reticle: fine pointers use Pointer Lock in both timelines while a
-    // timeline is active; Esc releases the cursor for HUD clicks and clicking
-    // the stage recaptures. In 逍遥 relative mouse movement steers the flight
-    // while captured. In 巡航 the fixed centre reticle also replaces the OS
-    // cursor when the capture is released over the stage, and holding the left
-    // button then dragging looks around. A locked cursor cannot hover HUD
+    // timeline is active. While captured the OS cursor is hidden and the fixed
+    // centre reticle is shown; Esc releases the capture and restores the normal
+    // mouse cursor while hiding the reticle in both timelines. Clicking the
+    // stage recaptures. In 逍遥 relative mouse movement steers the flight while
+    // captured. In 巡航 the hold+left-drag look still works while locked; after
+    // Esc the cursor is a normal pointer. A locked cursor cannot hover HUD
     // controls; no mouse-following crosshair is ever used.
-    const lookCruise = this.director.mode === 'cruise' && this._lookPointerFine;
+    const pointerLocked = document.pointerLockElement === this.renderer.domElement;
+    const lookCruise =
+      this.director.mode === 'cruise' && this._lookPointerFine && pointerLocked;
     const lookXiaoyao =
       this.director.mode === 'xiaoyao' &&
       this._lookPointerFine &&
-      document.pointerLockElement === this.renderer.domElement;
+      pointerLocked;
     document.body.classList.toggle('look-cruise', lookCruise);
     document.body.classList.toggle('look-xiaoyao', lookXiaoyao);
-    // The centre reticle stays visible in every cruise phase (including the
-    // photo sequence) and during the countdown/2027 camera lock. Both the photo
-    // sequence and the camera lock make drag look yield to the authored framing.
+    // While captured, the centre reticle stays visible through every cruise
+    // phase (including the photo sequence) and during the countdown/2027 camera
+    // lock. Both the photo sequence and the camera lock make drag look yield to
+    // the authored framing.
     const wasLookSuppressed = document.body.classList.contains('look-suppressed');
     const cameraLocked =
       this.director.mode === 'cruise' && this.director.lookBlend < 0.25;
