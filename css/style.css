@@ -220,11 +220,6 @@ body.gesture-active #gesture-guide {
   inset: 0;
   z-index: 10;
   pointer-events: none;
-  transition: opacity 0.45s ease;
-}
-
-body.pure-mode #hud {
-  opacity: 0;
 }
 
 .top-left {
@@ -320,36 +315,6 @@ body.pure-mode #hud {
   color: #fff3d6;
 }
 
-#pure-controls {
-  position: fixed;
-  right: max(18px, env(safe-area-inset-right));
-  bottom: max(18px, env(safe-area-inset-bottom));
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.3s ease;
-}
-
-body.pure-mode #pure-controls {
-  opacity: 0.65;
-  pointer-events: auto;
-}
-
-body.pure-mode #pure-controls:hover {
-  opacity: 1;
-}
-
-#btn-pip-pure {
-  display: none;
-}
-
-body.pure-mode.gesture-active #btn-pip-pure {
-  display: inline-block;
-}
-
 .timeline-window {
   position: fixed;
   top: max(18px, env(safe-area-inset-top));
@@ -412,10 +377,6 @@ body.pure-mode.gesture-active #btn-pip-pure {
   opacity: 0.72;
 }
 
-body.pure-mode .timeline-window {
-  display: none;
-}
-
 #status-toast {
   position: fixed;
   left: 50%;
@@ -463,16 +424,6 @@ body.pure-mode .timeline-window {
 }
 
 #gesture-pip.active {
-  display: flex;
-}
-
-/* In H pure/immersive mode, hide gesture PIP by default so clean recordings stay uncluttered;
-   toggle back ON selectively via the subtle "手势框 (P)" button or P key! */
-body.pure-mode #gesture-pip.active {
-  display: none;
-}
-
-body.pure-mode.pure-pip-on #gesture-pip.active {
   display: flex;
 }
 

@@ -16,7 +16,7 @@ import { pickBeatForCue } from './beatSync.js';
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230b · inline shortcut hints on dock buttons');
+console.info('[2027 HiHi] build 20261230c · dock shortcut hints; hide/pure mode removed');
 
 class FPVFireworksApp {
   constructor() {
@@ -261,9 +261,6 @@ class FPVFireworksApp {
       btnPhotos: document.getElementById('btn-photos'),
       inpPhotos: document.getElementById('inp-photos'),
       btnGesture: document.getElementById('btn-gesture'),
-      btnPure: document.getElementById('btn-pure'),
-      btnPipPure: document.getElementById('btn-pip-pure'),
-      btnRestore: document.getElementById('hud-restore'),
       gesturePip: document.getElementById('gesture-pip'),
       gestureBadge: document.getElementById('gesture-badge'),
       statusToast: document.getElementById('status-toast'),
@@ -312,23 +309,7 @@ class FPVFireworksApp {
       this.el.btnGesture.classList.toggle('active', ok);
       this.el.gesturePip.classList.toggle('active', ok);
       document.body.classList.toggle('gesture-active', ok);
-      if (!ok) {
-        document.body.classList.remove('pure-pip-on');
-        if (this.el.btnPipPure) this.el.btnPipPure.classList.remove('active');
-      }
     });
-
-    const togglePure = () => document.body.classList.toggle('pure-mode');
-    this.el.btnPure.addEventListener('click', togglePure);
-    this.el.btnRestore.addEventListener('click', togglePure);
-
-    if (this.el.btnPipPure) {
-      this.el.btnPipPure.addEventListener('click', () => {
-        if (!document.body.classList.contains('gesture-active')) return;
-        const on = document.body.classList.toggle('pure-pip-on');
-        this.el.btnPipPure.classList.toggle('active', on);
-      });
-    }
   }
 
   // The full-screen golden pulse overlay animates opacity on every beat punch and
@@ -626,12 +607,6 @@ class FPVFireworksApp {
         this.director.setKey(e.key, true);
       } else if (e.key === 'v' || e.key === 'V') {
         this._toggleTimeline();
-      } else if (e.key === 'h' || e.key === 'H') {
-        document.body.classList.toggle('pure-mode');
-      } else if (e.key === 'p' || e.key === 'P') {
-        if (document.body.classList.contains('pure-mode') && this.el.btnPipPure) {
-          this.el.btnPipPure.click();
-        }
       } else if (e.key === 'g' || e.key === 'G') {
         this.el.btnGesture.click();
       } else if (e.key === 'f' || e.key === 'F') {
