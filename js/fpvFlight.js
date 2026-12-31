@@ -5,8 +5,6 @@ import {
   CROSSING_2027_CUES,
   CROSSING_2027_LAUNCH_AT,
   CROSSING_2027_LEAD_IN,
-  CROSSING_2027_NAME,
-  CROSSING_2027_START,
 } from './crossing2027.js';
 
 // CINEMA-DIRECTED MULTI-ANGLE FPV CRUISE — 65s TIMELINE (retimed from the original 30s show)
@@ -46,15 +44,15 @@ import {
 // so across ALL camera angles (skyward, sideways crab, shoulder look-back, high overlook) every bloom sits
 // 100% WHOLE, BALANCED, AND THOUGHTFULLY COMPOSED INSIDE THE VIEWPORT!
 
-export const LOOP_DURATION = 65.0;
+const LOOP_DURATION = 65.0;
 export const FINALE_START = 59.0;
 // Vocal float window: drives the camera's slow FOV pull, shallow bokeh and warm
 // golden pulse. It deliberately does NOT slow the firework particle clock: the
 // 33.53s kamuro willow and 36.56s fly-through crown keep the normal 1x show clock
 // so they expand and clear like every other shell before the photo sequence begins.
 // There is no manual particle slow-motion control.
-export const VOCAL_SLOWMO_START = 34.74;
-export const VOCAL_SLOWMO_END = 38.1;
+const VOCAL_SLOWMO_START = 34.74;
+const VOCAL_SLOWMO_END = 38.1;
 // The last stretch of the finale eases the camera from the 2027 display back to
 // the opening pose, so the 65s loop wrap is a continuous move instead of a cut.
 const LOOP_RETURN_START = FINALE_START + 3.5;
@@ -324,7 +322,6 @@ export class FPVDroneDirector {
     this.photoBurstHandler = null;
     this._finalePlanReady = false;
     this._finaleShift = 0;
-    this.lastFinalePlan = null;
     this._countdownCenter = null;
 
     this._p = new THREE.Vector3();
@@ -518,21 +515,6 @@ export class FPVDroneDirector {
     this.keyThrottleSmooth = 0;
   }
 
-  // True until the single automatic first-lap embedding has been consumed (or
-  // pre-empted by a manual replay). Re-entering 巡航 never re-arms it.
-  isCrossing2027AutoPending() {
-    return this._crossing2027AutoPending;
-  }
-
-  // Module-local clock: 0 at the countdown "5" lift-off. Negative values are the
-  // camera hand-over pre-roll before local 0. Null when this lap has no module
-  // plan (after the single auto trigger, later laps, or 逍遥 without an active
-  // module overlay).
-  getCrossing2027Time() {
-    if (!this.isCrossing2027Lap() || !this._finalePlanReady) return null;
-    return this.loopTime - (CROSSING_2027_START + this._finaleShift);
-  }
-
   seedOpeningVolley() {
     const pose0 = this.getChoreographedPoseAt(0.15);
     const pFar = pose0.pos.clone().addScaledVector(pose0.gazeFwd, 275).addScaledVector(pose0.gazeRight, 58).addScaledVector(pose0.gazeUp, 28);
@@ -696,7 +678,6 @@ export class FPVDroneDirector {
     this._finalePlanReady = false;
     this._finaleShift = 0;
     this._countdownCenter = null;
-    this.lastFinalePlan = null;
   }
 
   _prepareFinaleBeatPlan() {
@@ -725,33 +706,6 @@ export class FPVDroneDirector {
     }
     this._finaleShift = shift;
     this._countdownCenter = null;
-
-    const round3 = (v) => Math.round(v * 1000) / 1000;
-    const group = this.cues.filter((c) => c.finaleBeatGroup);
-    this.lastFinalePlan = {
-      module: CROSSING_2027_NAME,
-      moduleStart: round3(CROSSING_2027_START + shift),
-      moduleEnd: LOOP_DURATION,
-      moduleDuration: round3(LOOP_DURATION - (CROSSING_2027_START + shift)),
-      shift: round3(shift),
-      source: hasBeatShift ? resolved.source || 'beat' : 'fallback',
-      accent: hasBeatShift && Number.isFinite(resolved.accent) ? Math.round(resolved.accent * 100) / 100 : 0,
-      beatAudioTime: hasBeatShift && Number.isFinite(resolved.beatAudioTime)
-        ? round3(resolved.beatAudioTime)
-        : null,
-      loopTimeAtPlan: round3(this.loopTime),
-      cues: group.map((c) => ({
-        kind: c.countdownDigit
-          ? `digit${c.countdownDigit}`
-          : c.launch4Beams2027
-            ? 'launch2027'
-            : c.finaleShaku
-              ? 'shaku'
-              : 'punch',
-        at: round3(c.at),
-        launchT: round3(c.launchT),
-      })),
-    };
   }
 
   // All countdown numerals sit at the same sky position that the 2027 display

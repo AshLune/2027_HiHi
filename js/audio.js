@@ -73,25 +73,6 @@ export class MusicEngine {
     return Number.isFinite(t) ? t : null;
   }
 
-  // Seek used by the debug jump helper; keeps normal playback untouched.
-  seek(tSec) {
-    const duration = this.audioEl.duration;
-    if (!Number.isFinite(duration) || duration <= 1) return Promise.resolve(false);
-    const target = ((tSec % duration) + duration) % duration;
-    if (Math.abs(this.audioEl.currentTime - target) < 0.02) return Promise.resolve(true);
-    return new Promise((resolve) => {
-      let timer = 0;
-      const done = () => {
-        this.audioEl.removeEventListener('seeked', done);
-        clearTimeout(timer);
-        resolve(true);
-      };
-      this.audioEl.addEventListener('seeked', done, { once: true });
-      timer = setTimeout(done, 1500);
-      this.audioEl.currentTime = target;
-    });
-  }
-
   // Delicate rising firework rocket air-whoosh (subtle spatial ascent sound from the harbor waterline!)
   playRocketLaunch(pan = 0, isHero = false) {
     if (!this.ctx || !this.sfxGain || !this.isPlaying) return;

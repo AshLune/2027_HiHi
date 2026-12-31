@@ -1,3 +1,11 @@
+# Dependencies, build output and local environment
+node_modules/
+dist/
+coverage/
+.cache/
+.env
+.env.*
+
 # OS / editor noise
 .DS_Store
 Thumbs.db

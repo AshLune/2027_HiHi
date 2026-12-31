@@ -13,18 +13,16 @@
 // +0.65s so the bold `2027` formation lands on a strong beat; the 65s lap
 // boundary never moves.
 
-export const CROSSING_2027_NAME = '跨越2027';
-
 // Nominal landing of module local 0 in the 65s cruise loop. Numeral 5 detonates
 // at 54.00s after a 0.68s ascent, so its rocket leaves the water at 54.00 - 0.68.
-export const CROSSING_2027_START = 53.32;
+const CROSSING_2027_START = 53.32;
 
 // The 2027 four-beam ascent starts at local 4.96s (0.28s after numeral 1 forms),
 // flies for 0.72s, and forms the bold display at local 5.68s — exactly 1.00s
 // after numeral 1 forms and nominal cruise 59.00s. The beat plan targets this
 // formation, so the first lap's 2027 成字 lands on the 58.957s strong beat.
-export const CROSSING_2027_LAUNCH_LOCAL = 4.96;
-export const CROSSING_2027_BLOOM_LOCAL = 5.68;
+const CROSSING_2027_LAUNCH_LOCAL = 4.96;
+const CROSSING_2027_BLOOM_LOCAL = 5.68;
 export const CROSSING_2027_LAUNCH_AT = CROSSING_2027_START + CROSSING_2027_LAUNCH_LOCAL;
 export const CROSSING_2027_BLOOM_AT = CROSSING_2027_START + CROSSING_2027_BLOOM_LOCAL;
 
@@ -37,8 +35,6 @@ export const CROSSING_2027_LEAD_IN = 52.5;
 // The module ends with the 65s cruise lap. Its last firework cue closes at
 // module-relative 7.501s; the rest is the 2027 afterglow and the normal cruise
 // return. Nominal duration from local 0 to the lap boundary is 11.68s.
-export const CROSSING_2027_END = 65.0;
-export const CROSSING_2027_DURATION = CROSSING_2027_END - CROSSING_2027_START;
 
 const round3 = (v) => Math.round(v * 1000) / 1000;
 
@@ -64,14 +60,9 @@ const LOCAL_CUES = [
 ];
 
 // Integrate the module-local cues into the 65s loop. `at` / `launchT` are the
-// nominal (pre-beat-shift) loop times consumed by FPVDroneDirector;
-// `moduleAt` / `moduleLaunch` preserve the module-local clock for diagnostics
-// and for any host that wants to embed the block at a different offset.
+// nominal (pre-beat-shift) loop times consumed by FPVDroneDirector.
 export const CROSSING_2027_CUES = LOCAL_CUES.map((c) => ({
   ...c,
-  module: CROSSING_2027_NAME,
   at: round3(CROSSING_2027_START + c.atIn),
   launchT: round3(CROSSING_2027_START + c.launchIn),
-  moduleAt: round3(c.atIn),
-  moduleLaunch: round3(c.launchIn),
 }));

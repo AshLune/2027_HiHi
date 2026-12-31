@@ -1,7 +1,5 @@
 :root {
   --bg: #010205;
-  --gold: #ffe0a3;
-  --gold-dim: rgba(255, 224, 163, 0.56);
   --ivory: #fffaf0;
   --serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
   --mono: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
@@ -190,30 +188,6 @@ body.slowmo-glow #timeline-pulse {
   inset: 0;
   z-index: 10;
   pointer-events: none;
-}
-
-.top-left {
-  position: fixed;
-  top: 18px;
-  left: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.eyebrow {
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.3em;
-  color: var(--gold-dim);
-}
-
-.telemetry {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  color: rgba(255, 244, 224, 0.45);
 }
 
 /* Compact translucent bottom-right pill bar (single-line nowrap!) */

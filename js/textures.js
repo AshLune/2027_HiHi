@@ -120,27 +120,3 @@ export function createStarburstTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
-
-// 3. Strictly circular soft optical spark sprite (hard 0.0 alpha outside 0.42 radius!)
-export function createSparkTexture() {
-  const S = 128;
-  const cv = document.createElement('canvas');
-  cv.width = S;
-  cv.height = S;
-  const g = cv.getContext('2d');
-  const cx = S / 2;
-  const cy = S / 2;
-
-  const gr = g.createRadialGradient(cx, cy, 0, cx, cy, S * 0.42);
-  gr.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
-  gr.addColorStop(0.18, 'rgba(255, 246, 224, 0.90)');
-  gr.addColorStop(0.45, 'rgba(255, 198, 114, 0.28)');
-  gr.addColorStop(0.78, 'rgba(255, 128, 44, 0.04)');
-  gr.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
-  g.fillStyle = gr;
-  g.fillRect(0, 0, S, S);
-
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}

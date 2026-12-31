@@ -60,7 +60,6 @@ const TAU = Math.PI * 2;
 // its crisp layer is gone 0.32s later at 47.643s, unchanged, 0.14s before the
 // fourth crown's nominal launch at 47.78s. Its embers then linger for 2–4s like
 // the afterglow of every other shell.
-const BURST_SEC = 0.22; // debug phase label; the shader starts flying at age zero
 const FORM_SEC = 1.0;
 const HOLD_END = 1.42;
 const FADE_SEC = 0.32;
@@ -147,10 +146,6 @@ function clamp01(v) {
 function smooth01(v) {
   const x = clamp01(v);
   return x * x * (3 - 2 * x);
-}
-
-function round3(v) {
-  return Math.round(v * 1000) / 1000;
 }
 
 function mulberry32(seed) {
@@ -301,10 +296,7 @@ export class PhotoFireworks {
     this.isActive = false;
     this.isBlocking = false;
     this.activePhoto = -1;
-    this._lastShownPhoto = -1;
     this._visible = false;
-    this._phase = 'idle';
-    this._activeAge = 0;
     this._activeFadeStart = 0;
     this._activeFadeSec = 0;
     this._releaseFired = false;
@@ -370,7 +362,6 @@ export class PhotoFireworks {
       // Last launch: crisp fade-out ends ~2.27s later; keep a generous margin.
       this._blockingDeadline = performance.now() + 3600;
     }
-    if (this.activePhoto < 0) this._phase = 'ascent';
   }
 
   // main.js installs a handler that hands the released stars to the pyro engine as
@@ -428,11 +419,8 @@ export class PhotoFireworks {
     this._activeFadeStart = timing.fadeStart;
     this._activeFadeSec = timing.fadeSec;
     this.activePhoto = slot;
-    this._lastShownPhoto = slot;
     this._startWall = performance.now() * 0.001;
-    this._activeAge = 0;
     this._releaseFired = false;
-    this._phase = 'burst';
     this.isActive = true;
     this.isBlocking = true;
     if (slot === SLOT_COUNT - 1) {
@@ -457,7 +445,6 @@ export class PhotoFireworks {
         this._setVisible(false);
         this.isActive = false;
       }
-      if (this.activePhoto < 0) this._phase = this.isBlocking ? 'ascent' : 'idle';
       return;
     }
 
@@ -477,8 +464,6 @@ export class PhotoFireworks {
       return;
     }
 
-    this._activeAge = age;
-    this._phase = this._phaseFor(age);
     this.isActive = true;
     if (!this._visible) this._setVisible(true);
 
@@ -508,66 +493,9 @@ export class PhotoFireworks {
     this.isBlocking = false;
     this.activePhoto = -1;
     this._startWall = 0;
-    this._activeAge = 0;
     this._releaseFired = false;
-    this._lastShownPhoto = -1;
-    this._phase = 'idle';
     this._blockingDeadline = 0;
     document.body.classList.remove('photo-fireworks-mode');
-  }
-
-  debugState() {
-    const active = this.activePhoto >= 0;
-    const nowSec = performance.now() * 0.001;
-    return {
-      enabled: this.enabled,
-      ready: this.ready,
-      active: this.isActive,
-      blocking: this.isBlocking,
-      phase: this._phase,
-      photo: active ? this.activePhoto + 1 : 0,
-      lastPhoto: this._lastShownPhoto >= 0 ? this._lastShownPhoto + 1 : 0,
-      total: this._photos.length,
-      age: active ? round3(Math.max(0, nowSec - this._startWall)) : 0,
-      fadeStart: active ? this._activeFadeStart : null,
-      fadeSec: active ? this._activeFadeSec : null,
-      particles: this._particleCount,
-      dust: active ? this._photos[this.activePhoto]?.dust ?? 0 : 0,
-      sampling: active
-        ? {
-            detail: this._photos[this.activePhoto]?.detailCount ?? 0,
-            fill: this._photos[this.activePhoto]?.fillCount ?? 0,
-            dust: this._photos[this.activePhoto]?.dust ?? 0,
-            candidates: this._photos[this.activePhoto]?.candidates ?? 0,
-          }
-        : null,
-      released: this._releaseFired,
-      layout: this._layout
-        ? {
-            width: this._layout.width,
-            height: this._layout.height,
-            aspect: round3(this._layout.aspect),
-          }
-        : null,
-      timing: {
-        burstSec: BURST_SEC,
-        flightSec: FORM_SEC,
-        formSec: FORM_SEC,
-        holdEnd: HOLD_END,
-        fadeSec: FADE_SEC,
-        lastFadeStart: LAST_FADE_START,
-        lastFadeSec: LAST_FADE_SEC,
-      },
-      framing: this._photoUniforms
-        ? {
-            anchorX: round3(this._photoUniforms.uNdcAnchor.value.x),
-            anchorY: round3(this._photoUniforms.uNdcAnchor.value.y),
-            targetX: round3(this._photoUniforms.uNdcTarget.value.x),
-            targetY: round3(this._photoUniforms.uNdcTarget.value.y),
-            fit: round3(this._photoUniforms.uNdcFit.value),
-          }
-        : null,
-    };
   }
 
   // -------------------------------------------------------------------------
@@ -1061,8 +989,6 @@ export class PhotoFireworks {
     this._setVisible(false);
     this.isActive = false;
     this.activePhoto = -1;
-    this._activeAge = 0;
-    this._phase = wasLast ? 'idle' : 'ascent';
     if (wasLast) {
       this.isBlocking = false;
       this._blockingDeadline = 0;
@@ -1079,8 +1005,6 @@ export class PhotoFireworks {
       this._setVisible(false);
       this.isActive = false;
       this.activePhoto = -1;
-      this._activeAge = 0;
-      this._phase = 'idle';
       this.isBlocking = false;
       this._blockingDeadline = 0;
       document.body.classList.remove('photo-fireworks-mode');
@@ -1097,13 +1021,6 @@ export class PhotoFireworks {
       return { fadeStart: LAST_FADE_START, fadeSec: LAST_FADE_SEC };
     }
     return { fadeStart: HOLD_END, fadeSec: FADE_SEC };
-  }
-
-  _phaseFor(age) {
-    if (age < BURST_SEC) return 'burst';
-    if (age < FORM_SEC) return 'gather';
-    if (age < this._activeFadeStart) return 'hold';
-    return 'release';
   }
 
   // -------------------------------------------------------------------------

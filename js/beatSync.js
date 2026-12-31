@@ -22,7 +22,7 @@ import { BGM_DURATION, BGM_BEAT_TIMES, BGM_BEAT_ACCENTS } from './bgmBeats.js';
 // - if no strong hit is inside the window, the nearest beat-position is used;
 // - a selected beat must still be at least 0.12s in the future so the rocket
 //   has time to lift off visibly.
-export const BEAT_SNAP = Object.freeze({
+const BEAT_SNAP = Object.freeze({
   windowEarlySec: 0.45,
   windowLateSec: 0.70,
   minAccent: 2.5,

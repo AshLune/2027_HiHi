@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createSmokeTexture, createStarburstTexture } from './textures.js';
 import { WATER_Y } from './skyHorizon.js';
 
-export const PYRO_PALETTES = {
+const PYRO_PALETTES = {
   kamuroGold: {
     core: new THREE.Color(0xfffef6),
     head: new THREE.Color(0xffe6a6),
@@ -1041,7 +1041,6 @@ export class PhotorealPyroEngine {
       );
       spawned++;
     }
-    this.lastPhotoEmberCount = spawned;
     return spawned;
   }
 

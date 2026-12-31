@@ -25,12 +25,10 @@ const XIAOYAO_BEAT_LAUNCH_TIMES = BGM_BEAT_TIMES.filter((_, i) => i % XIAOYAO_BE
     return ((launchAt % BGM_DURATION) + BGM_DURATION) % BGM_DURATION;
   })
   .sort((a, b) => a - b);
-const roundBeatSec = (v) => Math.round(v * 1000) / 1000;
-
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20261230z6 · bottom-right button renamed from 齐射 to 跨海齐射; F shortcut and behavior unchanged');
+console.info('[2027 HiHi] build 20261231a · code cleanup: remove dead code and debug-only instrumentation; no behavior change');
 
 class FPVFireworksApp {
   constructor() {
@@ -41,13 +39,7 @@ class FPVFireworksApp {
     this._perfTier = 1; // 1 = FULL CINEMA | 2 = Balanced (auto on <34fps) | 3 = Smooth Rescue (auto on <22fps / software GPU)
     this._lowFpsSec = 0;
     this._highFpsSec = 0;
-    this._beatSnapHistory = [];
-    this._flythroughBoomHistory = [];
-    this._photoBurstHistory = [];
     this._xyBeatLastAudio = null;
-    this._xyBeatHistory = [];
-    this._xyVolleySeq = 0;
-    this._manualShotHistory = [];
     this._musicStartAligned = false;
     // One-shot startup capture: try Pointer Lock as soon as the default 巡航
     // page loads. Desktop browsers normally require a user gesture, so if that
@@ -63,7 +55,6 @@ class FPVFireworksApp {
     this._initUI();
     this._initInputs();
     this._armAutoMouseCapture();
-    this._exposeDebug();
 
     this.director.seedOpeningVolley();
     this._startMusicOnEntry();
@@ -183,14 +174,6 @@ class FPVFireworksApp {
     this.pyro = new PhotorealPyroEngine(
       this.scene,
       (pos, scale, type) => {
-        if (type === 'flyThroughCrown' && this.director) {
-          const t = this.music.getCurrentTime();
-          this._flythroughBoomHistory.push({
-            audioTime: t,
-            loopTime: this.director.loopTime,
-          });
-          if (this._flythroughBoomHistory.length > 24) this._flythroughBoomHistory.shift();
-        }
         const dx = pos.x - this.camera.position.x;
         const pan = THREE.MathUtils.clamp(dx / 85, -0.85, 0.85);
         this.music.playFireworkBoom(scale, pan, type);
@@ -323,16 +306,13 @@ class FPVFireworksApp {
     if (this._cancelLookDrag) this._cancelLookDrag();
     this.director.setMode(next);
     this.photoFireworks.reset();
-    this._photoBurstHistory.length = 0;
     this.pyro.clear();
     this._xyBeatLastAudio = null;
-    this._manualShotHistory.length = 0;
 
     if (next === 'xiaoyao') {
       // Free-flight timeline: stop the 65s show clock and clear scheduled show
       // effects. BGM keeps playing; the automatic beat fireworks below follow
       // the audio clock instead of the show clock.
-      this._xyBeatHistory.length = 0;
       this.director.loopTime = 0;
       this.director.prevLoopTime = 0;
     } else {
@@ -371,12 +351,10 @@ class FPVFireworksApp {
       this.director.armCrossing2027();
     }
     this.photoFireworks.reset();
-    this._photoBurstHistory.length = 0;
     this.pyro.clear();
     this.director.jumpTo(CROSSING_2027_LEAD_IN);
     this._forceReflect = true;
     this._xyBeatLastAudio = null;
-    this._manualShotHistory.length = 0;
     this._syncTimelineUI();
   }
 
@@ -511,24 +489,10 @@ class FPVFireworksApp {
 
   // One random single shell shared by mouse clicks, the Space key and the
   // automatic 逍遥 beat loop. No forced type or palette: fireAhead picks both
-  // randomly for every shot and returns what it launched.
-  _fireSingleShell(nx = 0, ny = 0, source = 'manual') {
-    if (this.photoFireworks.isBlocking) return null;
-    const shot = this.director.fireAhead(nx, ny, false);
-    if (source === 'manual' && shot) {
-      // Test-visible record of manual shots (mouse click / Space); the auto
-      // beat loop passes 'beat' and has its own history.
-      const audioNow = this.music.getCurrentTime();
-      this._manualShotHistory.push({
-        audioTime: audioNow === null ? null : roundBeatSec(audioNow),
-        nx: roundBeatSec(nx),
-        ny: roundBeatSec(ny),
-        type: shot.type,
-        palette: shot.palette,
-      });
-      if (this._manualShotHistory.length > 24) this._manualShotHistory.shift();
-    }
-    return shot;
+  // randomly for every shot.
+  _fireSingleShell(nx = 0, ny = 0) {
+    if (this.photoFireworks.isBlocking) return;
+    this.director.fireAhead(nx, ny, false);
   }
 
   // 逍遥 auto-fire: every second beat (strong beat) releases 1-3 random-style
@@ -567,36 +531,18 @@ class FPVFireworksApp {
 
     for (const launchAt of XIAOYAO_BEAT_LAUNCH_TIMES) {
       if (!segments.some(([a, b]) => launchAt > a && launchAt <= b)) continue;
-      this._fireXiaoyaoBeatShell(launchAt);
+      this._fireXiaoyaoBeatShell();
     }
   }
 
-  _fireXiaoyaoBeatShell(launchAt) {
-    const beatAt = (((launchAt + XIAOYAO_BEAT_LAUNCH_LEAD) % BGM_DURATION) + BGM_DURATION) % BGM_DURATION;
+  _fireXiaoyaoBeatShell() {
     // Uniform integer 1, 2 or 3 for this strong beat.
     const count = 1 + Math.floor(Math.random() * 3);
-    const volley = ++this._xyVolleySeq;
-    for (let index = 0; index < count; index++) {
+    for (let remaining = count; remaining > 0; remaining--) {
       const nx = (Math.random() * 2 - 1) * 0.64;
       const ny = 0.02 + Math.random() * 0.54;
-      const shot = this._fireSingleShell(nx, ny, 'beat');
-      if (!shot) continue;
-      const audioAtFire = this.music.getCurrentTime();
-      this._xyBeatHistory.push({
-        volley,
-        index,
-        count,
-        launchAt: roundBeatSec(launchAt),
-        beatAt: roundBeatSec(beatAt),
-        audioAtFire: roundBeatSec(audioAtFire === null ? launchAt : audioAtFire),
-        type: shot.type,
-        palette: shot.palette,
-        nx: roundBeatSec(nx),
-        ny: roundBeatSec(ny),
-      });
+      this._fireSingleShell(nx, ny);
     }
-    // Keep about 80 strong-beat volleys even when every volley fires 3 shells.
-    while (this._xyBeatHistory.length > 240) this._xyBeatHistory.shift();
   }
 
   _initInputs() {
@@ -862,15 +808,6 @@ class FPVFireworksApp {
     const pan = THREE.MathUtils.clamp((target.x - this.camera.position.x) / 85, -0.85, 0.85);
     this.music.playFireworkBoom(1.52, pan, 'kamuroWillow');
     this.director.addExplosionShake(0.11);
-    const round3 = (v) => Math.round(v * 1000) / 1000;
-    const audioTime = this.music.getCurrentTime();
-    this._photoBurstHistory.push({
-      index,
-      loopTime: round3(this.director.loopTime),
-      audioTime: audioTime === null ? null : round3(audioTime),
-      target: [round3(target.x), round3(target.y), round3(target.z)],
-    });
-    if (this._photoBurstHistory.length > 24) this._photoBurstHistory.shift();
   }
 
   // Called by FPVDroneDirector when a fly-through crown cue fires. Uses the
@@ -888,19 +825,6 @@ class FPVFireworksApp {
 
     const at = loopTime + (snap.beatTime - audioNow);
     if (!(at > loopTime + 0.08)) return null;
-
-    const round3 = (v) => Math.round(v * 1000) / 1000;
-    this._beatSnapHistory.push({
-      nominalAt: round3(cue.at),
-      actualAt: round3(at),
-      shift: round3(at - cue.at),
-      accent: Math.round(snap.accent * 100) / 100,
-      mode: snap.mode,
-      audioAtLaunch: round3(audioNow),
-      beatAudioTime: round3(snap.beatTime),
-      loopTimeAtLaunch: round3(loopTime),
-    });
-    if (this._beatSnapHistory.length > 24) this._beatSnapHistory.shift();
 
     return { ...snap, at };
   }
@@ -933,107 +857,6 @@ class FPVFireworksApp {
       source: useBeat ? 'accent' : 'nominal',
       accent: useBeat ? snap.accent : 0,
       beatAudioTime: useBeat ? snap.beatTime : null,
-    };
-  }
-
-  _exposeDebug() {
-    window.__FPV_PYRO__ = {
-      salvo: () => this.el.btnSalvo.click(),
-      crossing2027: () => this.el.btnCrossing2027.click(),
-      setTimeline: (mode) => this._setTimeline(mode),
-      toggleTimeline: () => this._toggleTimeline(),
-      jump: async (t) => {
-        await this.music.seek(t);
-        // Clean hand-off for scripted seeks: drop the old star layer and any
-        // in-flight pyro first, then advance the director (which may immediately
-        // launch a photo rocket if the seek lands during its ascent).
-        this.photoFireworks.reset();
-        this.pyro.clear();
-        this._photoBurstHistory.length = 0;
-        this.director.jumpTo(t);
-        this._forceReflect = true;
-      },
-      beatSnaps: () => this._beatSnapHistory.slice(),
-      xiaoyaoBeat: () => ({
-        beatStride: XIAOYAO_BEAT_STRIDE,
-        launchLeadSec: XIAOYAO_BEAT_LAUNCH_LEAD,
-        bgmDuration: BGM_DURATION,
-        scheduledPerLoop: XIAOYAO_BEAT_LAUNCH_TIMES.length,
-        launchTimes: XIAOYAO_BEAT_LAUNCH_TIMES.slice(),
-        lastAudio: this._xyBeatLastAudio === null ? null : roundBeatSec(this._xyBeatLastAudio),
-        history: this._xyBeatHistory.map((e) => ({ ...e })),
-      }),
-      manualShots: () => this._manualShotHistory.map((e) => ({ ...e })),
-      flythroughBooms: () => this._flythroughBoomHistory.map((e) => ({
-        audioTime: e.audioTime === null ? null : Math.round(e.audioTime * 1000) / 1000,
-        loopTime: Math.round(e.loopTime * 1000) / 1000,
-      })),
-      finalePlan: () => this.director.lastFinalePlan,
-      photoFireworks: () => this.photoFireworks.debugState(),
-      photoBursts: () => this._photoBurstHistory.slice(),
-      photoCues: () =>
-        this.director.cues
-          .filter((c) => c.photo !== undefined)
-          .map((c) => ({
-            photo: c.photo,
-            at: Math.round(c.at * 1000) / 1000,
-            launchT: Math.round(c.launchT * 1000) / 1000,
-            flight: c.flight,
-            dist: c.dist,
-            lat: c.lat,
-            up: c.up,
-          })),
-      musicTime: () => this.music.getCurrentTime(),
-      camera: () => ({
-        mode: this.director.mode,
-        loopTime: Math.round(this.director.loopTime * 1000) / 1000,
-        x: Math.round(this.camera.position.x * 100) / 100,
-        y: Math.round(this.camera.position.y * 100) / 100,
-        z: Math.round(this.camera.position.z * 100) / 100,
-        qx: Math.round(this.camera.quaternion.x * 10000) / 10000,
-        qy: Math.round(this.camera.quaternion.y * 10000) / 10000,
-        qz: Math.round(this.camera.quaternion.z * 10000) / 10000,
-        qw: Math.round(this.camera.quaternion.w * 10000) / 10000,
-        yaw: Math.round(this.director.freeYaw * 10000) / 10000,
-        pitch: Math.round(this.director.freePitch * 10000) / 10000,
-        roll: Math.round(this.director.curRoll * 10000) / 10000,
-        lookYaw: Math.round(this.director.lookYawOffset * 10000) / 10000,
-        lookPitch: Math.round(this.director.lookPitchOffset * 10000) / 10000,
-        freeSpeed: Math.round(this.director.freeSpeed * 100) / 100,
-        targetYaw: Math.round(this.director.freeYawTarget * 10000) / 10000,
-        targetPitch: Math.round(this.director.freePitchTarget * 10000) / 10000,
-      }),
-      stats: () => ({
-        gpu: this._gpuName,
-        tier: this._perfTier,
-        fps: Math.round(1000 / Math.max(1, this._avgFrameMs)),
-        avgFrameMs: Math.round(this._avgFrameMs * 10) / 10,
-        dpr: Math.round(this._curDpr * 100) / 100,
-        renderW: this.renderer.domElement.width,
-        renderH: this.renderer.domElement.height,
-        pointerLocked: document.pointerLockElement === this.renderer.domElement,
-        sparks: this.pyro.activeSparks,
-        rays: this.pyro.activeRays,
-        rockets: this.pyro.rockets.length,
-        reflectInterval: this._reflectInterval,
-        timeline: this.director.mode,
-        crossing2027Lap: this.director.isCrossing2027Lap(),
-        crossing2027AutoPending: this.director.isCrossing2027AutoPending(),
-        crossing2027Time: (() => {
-          const t = this.director.getCrossing2027Time();
-          return t === null ? null : Math.round(t * 100) / 100;
-        })(),
-        loopTime: Math.round(this.director.loopTime * 100) / 100,
-        moduleOverlay: this.director.isModuleOverlayActive(),
-        explosionShake: Math.round(this.director.explosionShake * 1000) / 1000,
-        photoFireworksActive: this.photoFireworks.isActive,
-        photoFireworksBlocking: this.photoFireworks.isBlocking,
-        photoRockets: this.pyro.rockets.filter((rk) => rk.skipBurst).length,
-        photoEmbers: this.pyro.lastPhotoEmberCount || 0,
-        musicPlaying: this.music.isPlaying && !this.music.audioEl.paused,
-        audioContext: this.music.ctx ? this.music.ctx.state : 'none',
-        musicTime: this.music.getCurrentTime(),
-      }),
     };
   }
 
@@ -1176,12 +999,6 @@ class FPVFireworksApp {
       const gNext = THREE.MathUtils.lerp(gCur, targetGlowMul, Math.min(1, rawDt * 6));
       this.pyro.ribbonMat.uniforms.uGlowMul.value = gNext;
       this.pyro.sparkMat.uniforms.uGlowMul.value = gNext;
-    }
-
-    const tStr = this.director.loopTime.toFixed(1).padStart(4, '0');
-    if (this.el.telemetry) {
-      const modeLabel = isXiaoyao ? ' · 逍遥' : '';
-      this.el.telemetry.textContent = `${tStr}s${modeLabel}`;
     }
 
     // The live flight stage always renders. The star layer is a separate,
