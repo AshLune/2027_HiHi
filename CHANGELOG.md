@@ -2,6 +2,13 @@
 
 本文件保存版本变更与开发过程中的实测记录。README 只保留当前行为与使用说明。
 
+## build 20270101a — 移除 PowerShell 辅助脚本
+
+- 删除 `serve.ps1`，以及 `.editorconfig` / `.gitattributes` 中对应的 `*.ps1` 规则和注释。
+- README 的本地启动说明改为 Python `http.server` 与 VS Code Live Server；项目结构不再列出 PowerShell 脚本。
+- 页面运行和演出逻辑不变。仓库中不再包含 `.ps1` 文件；GitHub 语言统计刷新后，`PowerShell` 条目会消失，`Other` 将只包含 HTML。
+- 验证：Chrome 1280×720、DPR 1 无头模式（本地与线上 build 20270101a）；页面启动与交互回归通过；异常、console error、log error、失败请求和 HTTP ≥ 400 均为 0，无 console warning。
+
 ## build 20261231a — 代码整理
 
 - 删除只为 `window.__FPV_PYRO__` 调试接口服务的状态历史数组、`debugState()`、`MusicEngine.seek()`、`lastFinalePlan`、测试相位字段和对应统计字段。

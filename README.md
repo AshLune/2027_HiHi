@@ -198,7 +198,7 @@
 ### 方式三：连接 Vercel / Cloudflare 自动部署
 - 打开 [Vercel](https://vercel.com/new) 或 Cloudflare Pages，关联你 Fork 出来的仓库，**不需要填写构建命令（Build Command 留空，Output Directory 填 `.` 或留空）**，点击部署即可。
 
-> **更新后看到旧行为？** 静态托管可能缓存旧 JS：请硬刷新（`Ctrl+F5`）或用无痕窗口打开；GitHub Pages 对 JS 的缓存约 10 分钟。用「直接上传」方式部署的 Cloudflare Pages / Netlify Drop 副本不会随 Git 推送自动更新，需要重新上传整个文件夹。浏览器 Console 出现 `[2027 HiHi] build 20261231a` 即表示已加载本次版本；`index.html` 里的 `?v=20261231a` 用于让新页面绕开旧的 JS/CSS 缓存。
+> **更新后看到旧行为？** 静态托管可能缓存旧 JS：请硬刷新（`Ctrl+F5`）或用无痕窗口打开；GitHub Pages 对 JS 的缓存约 10 分钟。用「直接上传」方式部署的 Cloudflare Pages / Netlify Drop 副本不会随 Git 推送自动更新，需要重新上传整个文件夹。浏览器 Console 出现 `[2027 HiHi] build 20270101a` 即表示已加载本次版本；`index.html` 里的 `?v=20270101a` 用于让新页面绕开旧的 JS/CSS 缓存。
 
 > **小提示**：仓库里的 `assets/photos/test1–5.png` 会随公开页面一起发布。本地「换照片」功能已移除；如需更换内置照片，请只使用你愿意公开的图片，替换上述文件或 `DEFAULT_PHOTO_URLS` 后重新部署，不要把私人照片直接提交到仓库。
 
@@ -209,17 +209,12 @@
 ### 本地启动
 浏览器安全策略要求在 `localhost` 或 `HTTPS` 下运行 ES Modules。
 
-**Windows PowerShell（自带脚本，免装任何环境）：**
-```powershell
-powershell -ExecutionPolicy Bypass -File .\serve.ps1 -Port 8777
-```
-打开 `http://localhost:8777/` 即可。
-
-**或使用 Python / VS Code：**
+**使用 Python 或 VS Code：**
 ```bash
 python -m http.server 8777
 # 或使用 VS Code 的 Live Server 插件直接打开 index.html
 ```
+打开 `http://localhost:8777/` 即可。
 
 ### 关于流畅度与显卡
 - 项目默认保留完整电影画质（`maxDpr: 1.5`、`UnrealBloomPass` 浮点光晕），并在检测到持续掉帧时自动分 3 档降负保流畅。照片烟花使用独立的 WebGL 星点层（约 1.6 万粒子）叠加在持续渲染的 3D 飞行舞台上，不会停止主舞台合成；释放时全部星点转入主烟花火花场，与普通烟花共用同一套余烬物理和着色器，因此场景只会多出一段约 1.6 万颗的长寿命余烬（每张约 `2.3–3.7s`；相邻照片的余烬会相互重叠，但桌面实测活跃火花峰值约 `5.7 万`，仍低于 `9.6 万` 的火花池容量），不会叠加第二套独立消散系统。星点、星云底光、着色器与缓冲在加载时预热，首枚照片绽放不会因首次编译卡顿。测试环境（Chrome 无头、1280×720）照片段逐帧采样：帧耗时中位 `4.1ms`、p99 `5.4ms`、最大 `10.7ms`，没有超过 `12ms` 的长帧。实际帧率取决于设备与系统负载。
@@ -244,7 +239,6 @@ python -m http.server 8777
 ├── .gitattributes      # Git 文本/二进制与换行规范化规则
 ├── .gitignore          # 依赖、构建输出与本地临时文件
 ├── _headers            # Cloudflare Pages 缓存与防 iframe 盗嵌配置
-├── serve.ps1           # Windows 本地零依赖静态服务脚本
 ├── tools/
 │   └── analyze-bgm-beats.py  # 可选：更换 BGM 后重新生成 js/bgmBeats.js 的节拍/重拍表
 ├── css/style.css       # 极简界面、照片烟花星点层（screen 混合）、全局暗角与暖金交互态
