@@ -66,10 +66,8 @@ const LOOP_RETURN_START = FINALE_START + 3.5;
 const FINALE_PLAN_START = CROSSING_2027_LEAD_IN;
 const FINALE_BEAT_MAX_SHIFT = 0.65;
 const FINALE_BEAT_MAX_EARLY = 0.45;
-// Post-trim first lap: the strong hit sits just before the 59.00s nominal 2027
-// formation (the former 59.397s beat moved to ~58.957s after removing the BGM's
-// 0.44s lead-in), so the beat-locked fallback shifts the block slightly earlier
-// instead of later.
+// The trimmed first lap puts the strong hit just before the 59.00s nominal 2027
+// formation, so the beat-locked fallback shifts the block slightly earlier.
 const FINALE_BEAT_FALLBACK_SHIFT = -0.043;
 // Countdown camera hand-over: begin easing toward the `2027` framing just after
 // the finale beat plan is prepared, and arrive with a short settle margin before
@@ -198,15 +196,11 @@ const MODULE_FREE_CUES = [
 const RANDOM_TYPES = ['chrysanthemum', 'kamuroWillow', 'strobeWillow', 'peonyRing', 'heartBurst', 'spiralGalaxy', 'flyThroughCrown'];
 const RANDOM_PALS = ['kamuroGold', 'crimsonGold', 'titaniumWhite', 'sakuraRose', 'sapphireCyan', 'amethystGold', 'emeraldGold', 'amberCopper'];
 
-// 逍遥 Pointer Lock mouse-look sensitivity (radians per CSS pixel). Build n
-// lowered it from 0.0024 / 0.0020 to 0.0016 / 0.0013; build w lowers it again
-// to 0.0013 / 0.0011. The relative mapping, cruise-style easing and FPV banking
-// are unchanged.
+// 逍遥 Pointer Lock mouse-look sensitivity (radians per CSS pixel).
 const FREE_LOOK_YAW_PER_PX = 0.0013;
 const FREE_LOOK_PITCH_PER_PX = 0.0011;
-// Full-direction view in 逍遥: yaw is unbounded (360°) and pitch now reaches
-// about ±89° instead of the old ±45° (0.78 rad). A small margin below ±90°
-// keeps the YXZ Euler choice away from gimbal lock.
+// Full-direction view in 逍遥: yaw is unbounded (360°) and pitch reaches about
+// ±89°. A small margin below ±90° keeps the YXZ Euler away from gimbal lock.
 const FREE_PITCH_LIMIT = Math.PI / 2 - 0.02;
 
 // Shared view-follow rates (1/s). Exponential smoothing keeps the rotation
@@ -216,20 +210,16 @@ const FREE_PITCH_LIMIT = Math.PI / 2 - 0.02;
 const VIEW_FOLLOW_RATE = 6.5;
 const ROLL_FOLLOW_RATE = 6.0;
 
-// 逍遥 free-flight envelope. The old limits (horizontal radius 540, height
-// -55..220) pinned the camera after a few seconds of normal forward flight, so
-// turning the view could no longer make the drone keep flying that way. Keep
-// the camera comfortably inside the 1320-unit skyline ring / 2400-unit sky
-// sphere and above the sea (-155), but give free flight enough room to follow
-// the look direction.
+// 逍遥 free-flight envelope. Keep the camera inside the 1320-unit skyline ring /
+// 2400-unit sky sphere and above the sea (-155), with enough room to follow the
+// look direction.
 const FREE_FLIGHT_RADIUS = 1100;
 const FREE_FLIGHT_Y_MIN = -120;
 const FREE_FLIGHT_Y_MAX = 900;
 
-// 逍遥 forward speed (units/s). 46 is the original free-flight speed; W climbs
-// smoothly to FREE_SPEED_MAX (80; lowered from 96 in build w) and S settles at
-// the old brake floor (8). W/S are rate-based throttle inputs; releasing them
-// holds the reached speed.
+// 逍遥 forward speed (units/s). W climbs smoothly to FREE_SPEED_MAX and S settles
+// at FREE_SPEED_MIN. W/S are rate-based throttle inputs; releasing them holds
+// the reached speed.
 const FREE_SPEED_BASE = 46;
 const FREE_SPEED_MIN = 8;
 const FREE_SPEED_MAX = 80;
@@ -324,10 +314,6 @@ export class FPVDroneDirector {
     this._finaleShift = 0;
     this._countdownCenter = null;
 
-    this._p = new THREE.Vector3();
-    this._pNext = new THREE.Vector3();
-    this._tan = new THREE.Vector3();
-    this._tanAhead = new THREE.Vector3();
     this._right = new THREE.Vector3();
     this._up = new THREE.Vector3(0, 1, 0);
     this._mat = new THREE.Matrix4();

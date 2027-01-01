@@ -174,8 +174,6 @@ export class PhotorealPyroEngine {
     this.ashReignites = [];
     this._sparkStaticMin = 0;
     this._sparkStaticMax = -1;
-    this._rayStaticMin = 0;
-    this._rayStaticMax = -1;
     this.bokehBoost = 0;
   }
 

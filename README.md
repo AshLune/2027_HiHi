@@ -73,9 +73,9 @@
 
 ### 照片烟花
 
-五枚照片烟花依次使用 [assets/photos](./assets/photos/) 下的 `test1.png` … `test5.png`。火箭从海面升空，星点聚成照片，随后释放为与普通烟花相同的余烬。照片始终叠在实时飞行场景上，不遮挡海湾、大桥与海面。
+五枚照片烟花依次使用 [assets/photos](./assets/photos/) 下的 `test1.webp` … `test5.webp`。火箭从海面升空，星点聚成照片，随后释放为与普通烟花相同的余烬。照片始终叠在实时飞行场景上，不遮挡海湾、大桥与海面。
 
-如要更换内置照片，替换 `assets/photos/test1–5.png` 或修改 `js/photoFireworks.js` 顶部的 `DEFAULT_PHOTO_URLS`，然后重新部署。页面只加载仓库中的公开图片，不上传服务器。
+如要更换内置照片，替换 `assets/photos/test1–5.webp` 或修改 `js/photoFireworks.js` 顶部的 `DEFAULT_PHOTO_URLS`，然后重新部署。页面只加载仓库中的公开图片，不上传服务器。
 
 ### 音乐
 
@@ -101,7 +101,7 @@ python -m http.server 8777
 - **Cloudflare Pages / Netlify Drop**：直接上传整个目录（或 ZIP）；Cloudflare 会读取仓库中的 `_headers` 缓存配置。
 - **Vercel / Cloudflare Pages**：导入仓库，Build Command 留空，Output Directory 填 `.` 或留空。
 
-> 更新后请按 `Ctrl+F5`。GitHub Pages 对 JS 的缓存约 10 分钟；浏览器 Console 出现 `[2027 HiHi] build 20270101c` 即表示已加载本次版本。通过拖拽上传的 Cloudflare Pages / Netlify Drop 副本不会随 Git 推送自动更新，需要重新上传。
+> 更新后请按 `Ctrl+F5`。GitHub Pages 对 JS 的缓存约 10 分钟；浏览器 Console 出现 `[2027 HiHi] build 20270101d` 即表示已加载本次版本。通过拖拽上传的 Cloudflare Pages / Netlify Drop 副本不会随 Git 推送自动更新，需要重新上传。
 
 ## 性能与显卡
 

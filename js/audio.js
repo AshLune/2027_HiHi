@@ -6,7 +6,6 @@
 
 export class MusicEngine {
   constructor(src = './assets/bgm.m4a') {
-    this.src = src;
     this.audioEl = new Audio(src);
     this.audioEl.autoplay = true;
     this.audioEl.loop = true;

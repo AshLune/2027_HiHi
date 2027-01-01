@@ -26,11 +26,11 @@
 import * as THREE from 'three';
 
 const DEFAULT_PHOTO_URLS = [
-  './assets/photos/test1.png',
-  './assets/photos/test2.png',
-  './assets/photos/test3.png',
-  './assets/photos/test4.png',
-  './assets/photos/test5.png',
+  './assets/photos/test1.webp',
+  './assets/photos/test2.webp',
+  './assets/photos/test3.webp',
+  './assets/photos/test4.webp',
+  './assets/photos/test5.webp',
 ];
 
 const SLOT_COUNT = 5;
@@ -312,8 +312,6 @@ export class PhotoFireworks {
     this._glowTextures = [];
     this._glowDummy = null;
     this._glowUniforms = null;
-    this._glowMesh = null;
-    this._layout = null;
     this._viewport = null;
 
     this._refFov = 78;
@@ -713,18 +711,15 @@ export class PhotoFireworks {
     geo.setAttribute('aPhotoColor', this._attrPhotoColor);
     geo.setAttribute('aSeed', new THREE.BufferAttribute(this._seeds, 3));
     geo.setDrawRange(0, N);
-    this._photoGeo = geo;
 
     const auraPoints = new THREE.Points(geo, this._auraMat);
     auraPoints.frustumCulled = false;
     auraPoints.renderOrder = 1;
-    this._auraPoints = auraPoints;
     this.scene.add(auraPoints);
 
     const photoPoints = new THREE.Points(geo, this._photoMat);
     photoPoints.frustumCulled = false;
     photoPoints.renderOrder = 2;
-    this._photoPoints = photoPoints;
     this.scene.add(photoPoints);
 
     // Soft coherent haze built from the same foreground star colours. It sits behind
@@ -809,7 +804,6 @@ export class PhotoFireworks {
     const glowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this._glowMat);
     glowMesh.frustumCulled = false;
     glowMesh.renderOrder = 0;
-    this._glowMesh = glowMesh;
     this.scene.add(glowMesh);
   }
 
@@ -1075,7 +1069,6 @@ export class PhotoFireworks {
 
   _rebuildLayout() {
     if (!this.ready || this._photos.length === 0) return;
-    const { width, height } = this._viewport;
     const N = this._particleCount;
     const targets = [];
     for (let i = 0; i < this._photos.length; i++) {
@@ -1096,7 +1089,6 @@ export class PhotoFireworks {
       });
     }
     this._targets = targets;
-    this._layout = { width, height, aspect: width / height };
   }
 
   // Copy one photo's sampled targets and a freshly generated cool burst palette
