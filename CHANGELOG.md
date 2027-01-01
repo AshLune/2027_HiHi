@@ -2,6 +2,14 @@
 
 本文件保存版本变更与开发过程中的实测记录。README 只保留当前行为与使用说明。
 
+## build 20270101b — 删除旧截图与画面预览
+
+- 删除 `docs/` 下的 6 张较早界面版本截图，以及 README 的“画面预览”整节。
+- README 顶部改为在线体验链接，并移除项目结构中的 `docs/` 条目。
+- 移除 `.gitattributes` 中已无对应目录的 `docs/** linguist-documentation` 规则。
+- 保留全部运行资源、Three.js 依赖、README、CHANGELOG、可选 BGM 节拍分析工具；运行时代码未改。
+- 验证：Chrome 1280×720、DPR 1 无头模式（本地与线上 build 20270101b）；页面启动与交互回归通过；异常、console error、log error、失败请求和 HTTP ≥ 400 均为 0，无 console warning。
+
 ## build 20270101a — 移除 PowerShell 辅助脚本
 
 - 删除 `serve.ps1`，以及 `.editorconfig` / `.gitattributes` 中对应的 `*.ps1` 规则和注释。

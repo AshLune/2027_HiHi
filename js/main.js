@@ -28,7 +28,7 @@ const XIAOYAO_BEAT_LAUNCH_TIMES = BGM_BEAT_TIMES.filter((_, i) => i % XIAOYAO_BE
 // Bump together with the ?v= query in index.html when releasing. The line makes
 // it easy to confirm which bundle the browser actually loaded after a deploy
 // (GitHub Pages caches JS for about ten minutes).
-console.info('[2027 HiHi] build 20270101a · removed the PowerShell helper and local PowerShell instructions');
+console.info('[2027 HiHi] build 20270101b · removed outdated screenshots and added the live demo link');
 
 class FPVFireworksApp {
   constructor() {

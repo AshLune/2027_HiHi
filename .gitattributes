@@ -13,4 +13,3 @@
 
 # Keep language statistics focused on the project's own source.
 vendor/** linguist-vendored
-docs/** linguist-documentation
